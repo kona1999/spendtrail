@@ -147,6 +147,349 @@ export async function deleteGoal(id: string): Promise<void> {
   await api.delete(`/goals/${id}`);
 }
 
+export type IngestResult = {
+  bank: string;
+  statement_month: string;
+  transactions_count: number;
+  gold_views: string[];
+  duplicate: { id: string; bank: string; statement_month: string } | null;
+};
+
+export type UploadEntry = {
+  id: string;
+  bank: string;
+  statement_month: string;
+  transaction_count: number;
+  uploaded_at: string;
+  use_azure: boolean;
+};
+
+export async function ingestPdf(
+  file: File,
+  overwrite = false,
+): Promise<IngestResult> {
+  const form = new FormData();
+  form.append("file", file);
+  const { data } = await api.post<IngestResult>("/ingest", form, {
+    params: { overwrite },
+  });
+  return data;
+}
+
+export async function fetchUploads(): Promise<UploadEntry[]> {
+  const { data } = await api.get<UploadEntry[]>("/ingest/uploads");
+  return data;
+}
+
+export async function deleteUpload(id: string): Promise<void> {
+  await api.delete(`/ingest/uploads/${id}`);
+}
+
+// ── Accounts ──────────────────────────────────────────────────────────
+export const ACCOUNT_TYPES = [
+  "checking",
+  "savings",
+  "credit_card",
+  "investment",
+  "other",
+] as const;
+export type AccountType = (typeof ACCOUNT_TYPES)[number];
+
+export type Account = {
+  id: string;
+  bank: string;
+  account_type: AccountType;
+  last4: string | null;
+  nickname: string;
+  current_balance: number;
+  balance_updated_at: string;
+  created_at: string;
+};
+
+export type AccountList = { accounts: Account[]; total_net_worth: number };
+
+export type AccountInput = {
+  bank: string;
+  account_type: AccountType;
+  last4?: string | null;
+  nickname?: string | null;
+  current_balance: number;
+};
+
+export async function fetchAccounts(): Promise<AccountList> {
+  const { data } = await api.get<AccountList>("/accounts");
+  return data;
+}
+
+export async function createAccount(payload: AccountInput): Promise<Account> {
+  const { data } = await api.post<Account>("/accounts", payload);
+  return data;
+}
+
+export async function updateAccount(
+  id: string,
+  patch: Partial<AccountInput>,
+): Promise<Account> {
+  const { data } = await api.patch<Account>(`/accounts/${id}`, patch);
+  return data;
+}
+
+export async function deleteAccount(id: string): Promise<void> {
+  await api.delete(`/accounts/${id}`);
+}
+
+// ── Debts ─────────────────────────────────────────────────────────────
+export const DEBT_TYPES = [
+  "home",
+  "car",
+  "personal",
+  "credit_card",
+  "student",
+  "other",
+] as const;
+export type DebtType = (typeof DEBT_TYPES)[number];
+
+export type Debt = {
+  id: string;
+  name: string;
+  debt_type: DebtType;
+  lender: string;
+  principal_amount: number;
+  current_balance: number;
+  interest_rate_pct: number;
+  emi_amount: number;
+  emi_due_day: number | null;
+  start_date: string | null;
+  tenure_months: number | null;
+  notes: string;
+  balance_updated_at: string;
+  created_at: string;
+};
+
+export type DebtList = {
+  debts: Debt[];
+  total_outstanding: number;
+  total_monthly_emi: number;
+};
+
+export type DebtInput = {
+  name: string;
+  debt_type: DebtType;
+  lender?: string | null;
+  principal_amount?: number;
+  current_balance?: number;
+  interest_rate_pct?: number;
+  emi_amount?: number;
+  emi_due_day?: number | null;
+  notes?: string | null;
+};
+
+export async function fetchDebts(): Promise<DebtList> {
+  const { data } = await api.get<DebtList>("/debts");
+  return data;
+}
+
+export async function createDebt(payload: DebtInput): Promise<Debt> {
+  const { data } = await api.post<Debt>("/debts", payload);
+  return data;
+}
+
+export async function updateDebt(
+  id: string,
+  patch: Partial<DebtInput>,
+): Promise<Debt> {
+  const { data } = await api.patch<Debt>(`/debts/${id}`, patch);
+  return data;
+}
+
+export async function deleteDebt(id: string): Promise<void> {
+  await api.delete(`/debts/${id}`);
+}
+
+// ── Alerts ────────────────────────────────────────────────────────────
+export type BudgetAlert = {
+  category: string;
+  severity: "near" | "over";
+  budget: number;
+  actual: number;
+  pct_used: number;
+  overspend: number;
+  message: string;
+  year_month: string;
+};
+
+export type AlertsResponse = {
+  year_month: string;
+  summary: { over: number; near: number; total: number };
+  alerts: BudgetAlert[];
+};
+
+export async function fetchAlerts(month?: string): Promise<AlertsResponse> {
+  const params: Record<string, string> = {};
+  if (month) params.month = month;
+  const { data } = await api.get<AlertsResponse>("/alerts", { params });
+  return data;
+}
+
+// ── Forecast ──────────────────────────────────────────────────────────
+export type ForecastStatus = "under" | "pace" | "over" | "no_budget";
+
+export type Forecast = {
+  year_month: string;
+  day_of_month: number;
+  days_in_month: number;
+  confidence: "low" | "medium" | "high";
+  weighting: Record<string, number>;
+  total: {
+    mtd: number;
+    baseline: number;
+    pace: number;
+    projected: number;
+    budget: number;
+    status: ForecastStatus;
+  };
+  categories: Array<{
+    category: string;
+    mtd: number;
+    baseline: number;
+    pace: number;
+    projected: number;
+    budget: number;
+    status: ForecastStatus;
+  }>;
+};
+
+export async function fetchForecast(month?: string): Promise<Forecast> {
+  const params: Record<string, string> = {};
+  if (month) params.month = month;
+  const { data } = await api.get<Forecast>("/forecast", { params });
+  return data;
+}
+
+// ── Net worth ─────────────────────────────────────────────────────────
+export type NetWorthEntry = {
+  name: string;
+  type: string;
+  amount: number;
+  source: string;
+};
+
+export type NetWorth = {
+  net_worth: number;
+  assets_total: number;
+  liabilities_total: number;
+  assets: NetWorthEntry[];
+  liabilities: NetWorthEntry[];
+  has_data: boolean;
+};
+
+export async function fetchNetWorth(): Promise<NetWorth> {
+  const { data } = await api.get<NetWorth>("/analytics/net_worth");
+  return data;
+}
+
+// ── Exports ───────────────────────────────────────────────────────────
+// Downloads stream through axios as a blob so the Authorization header is
+// attached (a plain <a href> would skip the JWT interceptor).
+async function downloadBlob(
+  path: string,
+  params: Record<string, string | string[]>,
+  fallbackName: string,
+): Promise<void> {
+  const search = new URLSearchParams();
+  Object.entries(params).forEach(([k, v]) => {
+    if (Array.isArray(v)) v.forEach((item) => search.append(k, item));
+    else search.append(k, v);
+  });
+  const { data, headers } = await api.get(`${path}?${search.toString()}`, {
+    responseType: "blob",
+  });
+  const disposition = String(headers["content-disposition"] ?? "");
+  const match = disposition.match(/filename="?([^"]+)"?/);
+  const name = match?.[1] ?? fallbackName;
+
+  const url = URL.createObjectURL(data as Blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+export async function downloadTransactionsXlsx(months?: string[]): Promise<void> {
+  await downloadBlob(
+    "/exports/transactions.xlsx",
+    months?.length ? { months } : {},
+    "transactions.xlsx",
+  );
+}
+
+export async function downloadSummaryPdf(
+  months?: string[],
+  currency?: string,
+): Promise<void> {
+  const params: Record<string, string | string[]> = {};
+  if (months?.length) params.months = months;
+  if (currency) params.currency = currency;
+  await downloadBlob("/exports/summary.pdf", params, "summary.pdf");
+}
+
+// ── Manual transactions ───────────────────────────────────────────────
+export type ManualType = "income" | "expense";
+
+export type ManualMeta = {
+  income_categories: string[];
+  expense_categories: string[];
+  payment_modes: string[];
+};
+
+export type ManualTxn = {
+  id: string;
+  date: string;
+  description: string;
+  amount: number;
+  category: string;
+  transaction_type: ManualType;
+  payment_mode: string;
+  created_at: string;
+};
+
+export type ManualList = {
+  transactions: ManualTxn[];
+  total_income: number;
+  total_expense: number;
+};
+
+export type ManualInput = {
+  date: string;
+  description: string;
+  amount: number;
+  category: string;
+  transaction_type: ManualType;
+  payment_mode: string;
+};
+
+export async function fetchManualMeta(): Promise<ManualMeta> {
+  const { data } = await api.get<ManualMeta>("/manual/meta");
+  return data;
+}
+
+export async function fetchManual(): Promise<ManualList> {
+  const { data } = await api.get<ManualList>("/manual");
+  return data;
+}
+
+export async function createManual(payload: ManualInput): Promise<ManualTxn> {
+  const { data } = await api.post<ManualTxn>("/manual", payload);
+  return data;
+}
+
+export async function deleteManual(id: string): Promise<void> {
+  await api.delete(`/manual/${id}`);
+}
+
 export const BILLING_CYCLES = ["weekly", "monthly", "quarterly", "yearly"] as const;
 export const SUB_STATUSES = ["active", "paused", "cancelled"] as const;
 

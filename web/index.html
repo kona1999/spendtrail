@@ -4,6 +4,16 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>SpendTrail</title>
+    <script>
+      // Apply the saved theme before first paint to avoid a flash. Defaults to
+      // dark (the original design) when no preference is stored.
+      (function () {
+        try {
+          var t = localStorage.getItem("spendtrail.theme");
+          document.documentElement.classList.toggle("dark", t !== "light");
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body class="bg-bg text-text">
     <div id="root"></div>

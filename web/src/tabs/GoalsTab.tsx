@@ -42,12 +42,8 @@ function GoalCard({
       : `${fmtMoney(g.remaining, sym)} remaining`;
   return (
     <div
-      className="rounded-xl p-4 mb-3"
-      style={{
-        background: "rgba(255,255,255,0.025)",
-        border: "1px solid rgba(255,255,255,0.05)",
-        borderLeft: `3px solid ${color}`,
-      }}
+      className="card-subtle rounded-xl p-4 mb-3"
+      style={{ borderLeft: `3px solid ${color}` }}
     >
       <div className="flex justify-between items-center mb-2">
         <span className="font-bold text-sm">{g.name ?? g.category}</span>

@@ -2,6 +2,36 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Color tokens as RGB channels so Tailwind can compose opacity. Light is the
+   default (:root); the `.dark` class on <html> swaps in the dark palette
+   (which matches the original hardcoded design). */
+:root {
+  --color-bg: 255 255 255;
+  --color-panel: 248 250 252;
+  --color-border: 226 232 240;
+  --color-text: 15 23 42;
+  --color-muted: 100 116 139;
+  --color-accent: 59 130 246;
+  --color-success: 22 163 74;
+  --color-danger: 220 38 38;
+  /* Subtle inset card surface — dark-tinted on light backgrounds. */
+  --surface-subtle: rgba(15, 23, 42, 0.03);
+  --surface-subtle-border: rgba(15, 23, 42, 0.08);
+}
+
+.dark {
+  --color-bg: 14 17 23;
+  --color-panel: 22 27 34;
+  --color-border: 48 54 61;
+  --color-text: 230 237 243;
+  --color-muted: 139 148 158;
+  --color-accent: 59 130 246;
+  --color-success: 46 204 113;
+  --color-danger: 255 107 107;
+  --surface-subtle: rgba(255, 255, 255, 0.03);
+  --surface-subtle-border: rgba(255, 255, 255, 0.06);
+}
+
 html, body, #root { height: 100%; }
 
 body {
@@ -11,6 +41,13 @@ body {
 
 .panel {
   @apply bg-panel border border-border rounded-xl p-4;
+}
+
+/* Subtle inset card (sub/account/debt/goal cards). Theme-aware so cards stay
+   visible on both light and dark backgrounds. */
+.card-subtle {
+  background: var(--surface-subtle);
+  border: 1px solid var(--surface-subtle-border);
 }
 
 .btn {

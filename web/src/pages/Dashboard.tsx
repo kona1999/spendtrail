@@ -2,6 +2,9 @@ import { useMemo, useState } from "react";
 import { useGold } from "../hooks/useGold";
 import { useAuth } from "../contexts/AuthContext";
 import MonthSelector from "../components/MonthSelector";
+import ThemeToggle from "../components/ThemeToggle";
+import CurrencySelect from "../components/CurrencySelect";
+import { getCurrencySymbol, setCurrencySymbol } from "../lib/format";
 import OverviewTab from "../tabs/OverviewTab";
 import IncomeExpenseTab from "../tabs/IncomeExpenseTab";
 import BudgetTab from "../tabs/BudgetTab";
@@ -11,8 +14,14 @@ import SubscriptionsTab from "../tabs/SubscriptionsTab";
 import TransactionsTab from "../tabs/TransactionsTab";
 import HealthTab from "../tabs/HealthTab";
 import GoalsTab from "../tabs/GoalsTab";
+import UploadTab from "../tabs/UploadTab";
+import HomeTab from "../tabs/HomeTab";
+import ManualTab from "../tabs/ManualTab";
 
 const TABS = [
+  { key: "home", label: "🏠 Home" },
+  { key: "upload", label: "📤 Upload" },
+  { key: "manual", label: "✍️ Manual" },
   { key: "overview", label: "📊 Overview" },
   { key: "income", label: "💰 Income vs Exp" },
   { key: "budget", label: "🎯 Budget" },
@@ -26,8 +35,12 @@ const TABS = [
 
 export default function Dashboard() {
   const { user, signOut } = useAuth();
-  const [active, setActive] = useState("overview");
+  const [active, setActive] = useState("home");
   const [selectedMonths, setSelectedMonths] = useState<string[]>([]);
+  // Lifting the currency symbol into Dashboard state means changing it
+  // re-renders the whole tab tree, so every fmtMoney() call (which reads the
+  // freshly-persisted localStorage value) picks up the new symbol.
+  const [currency, setCurrency] = useState(getCurrencySymbol());
 
   // Pull all months from monthly_totals (cheapest view) for the selector.
   const totals = useGold("monthly_totals");
@@ -45,8 +58,16 @@ export default function Dashboard() {
             React beta
           </span>
         </div>
-        <div className="flex items-center gap-3 text-sm">
-          <span className="text-muted hidden sm:inline">{user?.email}</span>
+        <div className="flex items-center gap-2 sm:gap-3 text-sm">
+          <span className="text-muted hidden md:inline">{user?.email}</span>
+          <CurrencySelect
+            value={currency}
+            onChange={(s) => {
+              setCurrencySymbol(s);
+              setCurrency(s);
+            }}
+          />
+          <ThemeToggle />
           <button onClick={signOut} className="btn-ghost text-xs">
             Sign out
           </button>
@@ -72,12 +93,17 @@ export default function Dashboard() {
       </nav>
 
       <main className="flex-1 p-4 sm:p-6 space-y-4">
-        <MonthSelector
-          available={availableMonths}
-          selected={selectedMonths}
-          onChange={setSelectedMonths}
-        />
+        {active !== "upload" && active !== "home" && active !== "manual" && (
+          <MonthSelector
+            available={availableMonths}
+            selected={selectedMonths}
+            onChange={setSelectedMonths}
+          />
+        )}
 
+        {active === "home" && <HomeTab availableMonths={availableMonths} />}
+        {active === "upload" && <UploadTab />}
+        {active === "manual" && <ManualTab />}
         {active === "overview" && <OverviewTab months={selectedMonths} />}
         {active === "income" && <IncomeExpenseTab months={selectedMonths} />}
         {active === "budget" && (
