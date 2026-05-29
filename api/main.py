@@ -28,7 +28,8 @@ from api.middleware import (
     SecurityHeadersMiddleware,
 )
 from api.routes import (
-    accounts, alerts, budget, debts, exports, forecast, gold, ingest, subscriptions,
+    accounts, alerts, analytics, budget, debts, exports, forecast,
+    goals, gold, ingest, subscriptions,
 )
 from api.errors import register_exception_handlers
 from core.logging import configure_logging, get_logger
@@ -79,6 +80,8 @@ app.include_router(debts.router)
 app.include_router(forecast.router)
 app.include_router(subscriptions.router)
 app.include_router(exports.router)
+app.include_router(analytics.router)
+app.include_router(goals.router)
 
 
 @app.get("/health", tags=["meta"])

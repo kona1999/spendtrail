@@ -1,7 +1,7 @@
 # SpendTrail — Project Task Board
 > Auto-loaded by Claude Code via CLAUDE.md.
 > Update checkboxes as tasks complete. Format: `- [x]` = done, `- [ ]` = pending.
-> Last updated: 2026-05-27
+> Last updated: 2026-05-28
 
 ---
 
@@ -43,6 +43,7 @@
 
 ### 🌐 Frontend
 - [ ] `T007` · **[High]**     · Migrate Streamlit to React frontend
+  - _All 9 dashboard tabs ported (2026-05-28). web/ folder: Vite + React 18 + TS + Tailwind + react-router + @tanstack/react-query + @supabase/supabase-js. Supabase auth wired (email/password + Google OAuth + password reset + OTP), JWT bearer interceptor talks to existing FastAPI /gold endpoints. API auto-provisions users on first login (added to api/deps/auth.py — Streamlit had this, FastAPI didn't). 3 new API endpoints added (api/routes/analytics.py: /503020 + /health_score; api/routes/goals.py: full CRUD). Plotly bundle upgraded basic-dist-min → dist-min for Sankey support. Remaining (out of T007 dashboard scope but still part of full migration): home panels (accounts/debts/alerts/forecast/exports/net worth), PDF upload, manual entry, currency/theme switching._
 - [x] `T023` · **[High]**     · Mobile-responsive UI
   - _Deferred — superseded by T007 (React frontend). Deep Streamlit mobile work would be discarded by the React port. Mobile UX will be delivered as part of T007 with a mobile-first layout instead of retrofitting Streamlit._
 

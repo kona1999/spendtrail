@@ -1,0 +1,24 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html, body, #root { height: 100%; }
+
+body {
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.panel {
+  @apply bg-panel border border-border rounded-xl p-4;
+}
+
+.btn {
+  @apply inline-flex items-center justify-center px-4 py-2 rounded-lg text-sm font-medium transition-colors;
+}
+.btn-primary { @apply btn bg-accent text-white hover:opacity-90; }
+.btn-ghost { @apply btn bg-transparent border border-border hover:bg-panel; }
+
+input, select, textarea {
+  @apply bg-panel border border-border rounded-lg px-3 py-2 text-text outline-none focus:border-accent;
+}

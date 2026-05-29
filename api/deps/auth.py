@@ -35,7 +35,7 @@ def _parse_bearer(authorization: str | None) -> str:
 
 @lru_cache(maxsize=1024)
 def _internal_user_id_for(sb_user_id: str, email: str) -> str | None:
-    """Resolve Supabase UUID → internal users.id (may differ for migrated accounts)."""
+    """Resolve Supabase UUID → internal users.id, provisioning on first login."""
     with get_conn() as conn:
         row = conn.execute(
             text(
@@ -45,7 +45,26 @@ def _internal_user_id_for(sb_user_id: str, email: str) -> str | None:
             ),
             {"sid": sb_user_id, "email": email},
         ).fetchone()
-    return str(row.id) if row else None
+        if row:
+            return str(row.id)
+        # First-login provisioning. Mirrors dashboard.auth._upsert_app_user but
+        # only inserts when no row exists — Streamlit handles the upsert path
+        # when both code paths run side by side.
+        if not email:
+            return None
+        conn.execute(
+            text(
+                "INSERT INTO users (id, email, first_name, last_name, currency, supabase_id) "
+                "VALUES (:id, :email, '', '', 'USD', :sid) "
+                "ON CONFLICT (email) DO UPDATE SET supabase_id = EXCLUDED.supabase_id"
+            ),
+            {"id": sb_user_id, "email": email, "sid": sb_user_id},
+        )
+        row = conn.execute(
+            text("SELECT id FROM users WHERE email = :email LIMIT 1"),
+            {"email": email},
+        ).fetchone()
+        return str(row.id) if row else None
 
 
 def _verify_token(token: str) -> dict:
