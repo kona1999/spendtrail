@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from api.deps.auth import current_user_id
 from database.connection import get_conn
 from database.repos import goal_repo, transaction_repo
-from pipeline import analytics, health_score
+from pipeline import analytics, health_score, net_worth
 from pipeline.manual_transactions import get_manual_income
 
 
@@ -110,3 +110,25 @@ def health_score_endpoint(
         n_months=n_months,
     )
     return HealthScoreResponse(**result)
+
+
+class NetWorthEntry(BaseModel):
+    name: str
+    type: str
+    amount: float
+    source: str
+
+
+class NetWorthResponse(BaseModel):
+    net_worth: float
+    assets_total: float
+    liabilities_total: float
+    assets: list[NetWorthEntry]
+    liabilities: list[NetWorthEntry]
+    has_data: bool
+
+
+@router.get("/net_worth", response_model=NetWorthResponse)
+def net_worth_endpoint(user_id: str = Depends(current_user_id)) -> NetWorthResponse:
+    """Assets vs liabilities snapshot (T022) aggregated across accounts, cards, and debts."""
+    return NetWorthResponse(**net_worth.compute_net_worth(user_id))

@@ -64,7 +64,7 @@ function BucketCard({
     <div
       className="rounded-xl p-4 mb-3"
       style={{
-        background: "rgba(255,255,255,0.03)",
+        background: "var(--surface-subtle)",
         border: `1px solid ${color}33`,
         borderLeft: `3px solid ${color}`,
       }}

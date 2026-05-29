@@ -203,12 +203,8 @@ function SubCard({
       : "text-muted";
   return (
     <div
-      className="rounded-xl p-4"
-      style={{
-        background: "rgba(255,255,255,0.03)",
-        border: "1px solid rgba(255,255,255,0.05)",
-        borderLeft: `3px solid ${tint}`,
-      }}
+      className="card-subtle rounded-xl p-4"
+      style={{ borderLeft: `3px solid ${tint}` }}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">

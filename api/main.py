@@ -29,7 +29,7 @@ from api.middleware import (
 )
 from api.routes import (
     accounts, alerts, analytics, budget, debts, exports, forecast,
-    goals, gold, ingest, subscriptions,
+    goals, gold, ingest, manual, subscriptions,
 )
 from api.errors import register_exception_handlers
 from core.logging import configure_logging, get_logger
@@ -82,6 +82,7 @@ app.include_router(subscriptions.router)
 app.include_router(exports.router)
 app.include_router(analytics.router)
 app.include_router(goals.router)
+app.include_router(manual.router)
 
 
 @app.get("/health", tags=["meta"])
