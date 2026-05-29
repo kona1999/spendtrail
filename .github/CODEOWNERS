@@ -1,0 +1,13 @@
+# Code owners — auto-requested as reviewers on matching paths.
+# Solo project today, so @kona1999 owns everything. Required-review enforcement
+# is OFF in branch protection (see CONTRIBUTING.md); this file documents
+# ownership and pre-wires reviewer requests for when a second contributor joins.
+
+*                       @kona1999
+
+# Sensitive areas worth an explicit owner as the team grows:
+/api/                   @kona1999
+/database/              @kona1999
+/pipeline/masker.py     @kona1999
+/.github/               @kona1999
+/docs/adr/              @kona1999
