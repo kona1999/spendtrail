@@ -29,10 +29,9 @@
 ### 📍 Current Status
 *(Claude Code updates this block automatically after each completed task)*
 
-**Current sprint:** Sprint 2 — API Layer, Observability & Mobile (T007 still in flight)
-**Last completed (this session):** All 9 React dashboard tabs ported under T007 (Overview → Goals)
-**Up next:** Finish T007 remainder — PDF upload, home panels (accounts/debts/alerts/forecast/exports/net worth), manual entry, currency/theme switching. See T007 sub-bullet in TASKS.md for priority order.
-**Parallel track (unblocked but deferred):** T024–T026 infra work pending ADR 0001 decisions (`docs/adr/0001-deployment-and-ci.md`).
+**Current sprint:** Sprint 3 — Features, Infrastructure & LLM (Sprint 2 fully done ✅)
+**Last completed (this session):** ✅ **T026 CI/CD** — `.github/workflows/test.yml` (pytest-only on `postgres:16` service container + migrate step per ADR 0001 D3). Suite verified green: **251 tests** (fully mocked DB; stale "96" note in T031 superseded). Earlier this session: T007 (React migration complete) + ADR 0001 accepted.
+**Up next:** **T024** (Containerize with Docker) — single image, FastAPI serves React `dist/` via `StaticFiles(html=True)`, target Azure App Service. ⚠️ ADR impl note: mount the API under an `/api` prefix in the prod build (client axios baseURL is `/api`; routers sit at root in dev behind the Vite proxy) and mount StaticFiles last as the catch-all. Then T025 (deploy).
 
 ---
 
