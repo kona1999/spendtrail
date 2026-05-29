@@ -1,9 +1,14 @@
 # ADR 0001 — Deployment & CI Strategy
 
-- **Status:** Proposed
-- **Date:** 2026-05-29
+- **Status:** Accepted
+- **Date:** 2026-05-29 (proposed & accepted)
 - **Tasks affected:** T024 (Docker), T025 (Deploy), T026 (CI/CD)
 - **Decision needed before:** any of T024-T026 can land safely
+
+> **All six decisions accepted as recommended.** D1, D5, and the D3
+> sub-question were confirmed with the project owner on 2026-05-29; D2, D4,
+> and D6 were accepted as recommended (low-controversy, already pre-committed
+> in `TASKS.md`). T024-T026 are now unblocked — see *Order of operations*.
 
 ## Context
 
@@ -57,7 +62,8 @@ operational surface (no cross-cloud networking to debug).
 SpendTrail traffic level (currently 1 user). Worth it for the latency
 + networking simplicity.
 
-`[Decided: ___]`
+`[Decided: Azure App Service for Containers]` — owner-confirmed 2026-05-29.
+The Postgres-locality argument was decisive.
 
 ---
 
@@ -86,7 +92,16 @@ SpendTrail traffic level (currently 1 user). Worth it for the latency
 **Trade-off accepted:** can't scale frontend independently of API. Not a
 real concern at this scale.
 
-`[Decided: ___]`
+`[Decided: Single image — FastAPI serves React dist/ via StaticFiles(html=True)]`
+— accepted as recommended.
+
+**T024 implementation note:** the React client calls `/api/*` (axios
+`baseURL` defaults to `/api`), but FastAPI routers are currently mounted at
+root (`/gold`, `/ingest`, …) and the Vite dev proxy strips the `/api` hop. For
+the single-image prod build, mount the API under an `/api` prefix (sub-app or
+shared `APIRouter(prefix="/api")`) so the same client paths resolve without a
+proxy, and mount `StaticFiles` last as the catch-all so it doesn't shadow API
+routes.
 
 ---
 
@@ -124,7 +139,10 @@ c) **Point CI at a dedicated test schema in Azure Postgres** — fast, but
 **Recommendation:** **(b) Ephemeral Postgres.** Reproducible, no secrets
 needed for CI, runs offline. Cost: 60-90s per CI run.
 
-`[Decided: ___]`
+`[Decided: pytest-only CI; DB tests run against an ephemeral Postgres service
+container]` — CI scope owner-decided 2026-05-29; DB sub-question owner-confirmed
+2026-05-29. Workflow applies migrations against the service container before the
+test job.
 
 ---
 
@@ -152,7 +170,9 @@ Production secrets that need a home:
 Migrate to Key Vault when team size > 1. CI sets non-secret config via
 the workflow; secrets are configured once in the portal.
 
-`[Decided: ___]`
+`[Decided: App Service Application Settings now; revisit Key Vault when team
+size > 1]` — accepted as recommended. Secrets are never committed and never
+injected from CI; they live only in the App Service config.
 
 ---
 
@@ -175,7 +195,9 @@ trust-shattering event with no automated way to detect it. Manual deploy
 keeps a human in the loop until we have enough observability + tests to
 auto-deploy with confidence.
 
-`[Decided: ___]`
+`[Decided: Manual workflow_dispatch initially; revisit auto-on-merge after the
+first prod incident informs what monitoring is missing]` — owner-confirmed
+2026-05-29.
 
 ---
 
@@ -197,7 +219,13 @@ manual entry) ports to React, do we keep Streamlit running in production?
 two UIs to users. Use (3) implicitly as the transition path: each React
 feature that lands lets us cut its Streamlit equivalent locally.
 
-`[Decided: ___]`
+`[Decided: Decommission Streamlit at first prod deploy — React + API container
+only; Streamlit stays as a local-only dev tool]` — accepted as recommended.
+
+**Now actionable:** T007 completed 2026-05-29, so the React UI is feature-complete
+vs Streamlit (all 9 tabs + PDF upload + home panels + manual entry + currency/theme).
+The transition path (3) is exhausted — the single prod image simply omits
+`dashboard/`. Streamlit code stays in-repo for local inspection but ships nowhere.
 
 ---
 
