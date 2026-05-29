@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "spendtrail-board",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["-m", "http.server", "3131", "--directory", "board"],
+      "port": 3131
+    }
+  ]
+}

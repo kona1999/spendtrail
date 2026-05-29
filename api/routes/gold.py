@@ -1,0 +1,76 @@
+"""
+/gold — read-only access to the Gold materialized views.
+
+View names map to transaction_repo getters one-to-one.
+"""
+
+from typing import Callable
+
+import pandas as pd
+from fastapi import APIRouter, Depends, Query, status
+
+from api.deps.auth import current_user_id
+from api.errors import APIError
+from database.connection import get_conn
+from database.repos import transaction_repo
+
+
+router = APIRouter(prefix="/gold", tags=["gold"])
+
+
+# view name → fetcher function returning a DataFrame
+_VIEWS: dict[str, Callable] = {
+    "monthly_summary":  transaction_repo.get_monthly_summary,
+    "category_totals":  transaction_repo.get_category_totals,
+    "top_merchants":    transaction_repo.get_top_merchants,
+    "monthly_totals":   transaction_repo.get_monthly_totals,
+    "income_summary":   transaction_repo.get_income_summary,
+    "all_transactions": transaction_repo.get_all_transactions,
+}
+
+
+def _df_to_records(df: pd.DataFrame) -> list[dict]:
+    if df.empty:
+        return []
+    # Stringify dates so JSON serializes cleanly
+    for col in df.select_dtypes(include=["datetime64[ns]", "datetime64"]).columns:
+        df[col] = df[col].dt.strftime("%Y-%m-%d")
+    if "date" in df.columns:
+        df["date"] = df["date"].astype(str)
+    return df.to_dict(orient="records")
+
+
+@router.get("/views", tags=["gold"])
+def list_views() -> dict:
+    """Enumerate the available Gold views."""
+    return {"views": sorted(_VIEWS.keys())}
+
+
+@router.get("/{view}")
+def get_view(
+    view: str,
+    months: list[str] | None = Query(
+        None,
+        description="Optional year_month filter, e.g. months=2026-04&months=2026-05",
+    ),
+    user_id: str = Depends(current_user_id),
+) -> dict:
+    fetcher = _VIEWS.get(view)
+    if not fetcher:
+        raise APIError(
+            status.HTTP_404_NOT_FOUND,
+            f"Unknown view '{view}'. Available: {sorted(_VIEWS)}",
+            code="unknown_view",
+        )
+
+    with get_conn(user_id) as conn:
+        df = fetcher(conn)
+
+    if months and "year_month" in df.columns:
+        df = df[df["year_month"].isin(months)]
+
+    return {
+        "view":  view,
+        "rows":  _df_to_records(df),
+        "count": int(len(df)),
+    }

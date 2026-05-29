@@ -1,0 +1,309 @@
+# Bank format detection — keywords found in PDF text → parser to use.
+# A bank entry with a `config:` block uses the ConfigurableParser. A bank
+# entry without one needs a dedicated parser class registered in detector.py.
+
+banks:
+  # ──────────────────────────── US BANKS ──────────────────────────── #
+  amex:
+    display_name: "American Express"
+    keywords:
+      - "American Express"
+      - "AMEX"
+      - "americanexpress.com"
+    parser: AmexParser
+
+  chase:
+    display_name: "Chase"
+    keywords:
+      - "JPMorgan Chase"
+      - "chase.com"
+      - "CHASE BANK"
+      - "Chase Sapphire"
+      - "Chase Freedom"
+    parser: ConfigurableParser
+    config:
+      currency: USD
+      credit_keywords: ["PAYMENT THANK YOU", "AUTOMATIC PAYMENT",
+                        "PAYMENT - THANK YOU", "REFUND", "RETURNED",
+                        "CREDIT", "REVERSAL"]
+      paren_is_credit: true
+      skip_keywords:
+        - "BEGINNING BALANCE"
+        - "ENDING BALANCE"
+        - "PREVIOUS BALANCE"
+        - "NEW BALANCE"
+        - "PAYMENT DUE"
+        - "MINIMUM PAYMENT"
+        - "AVAILABLE CREDIT"
+        - "CREDIT LIMIT"
+        - "INTEREST CHARGE"
+        - "FEES CHARGED"
+        - "PAGE "
+        - "ACCOUNT SUMMARY"
+
+  # bofa_cc must appear BEFORE bofa — detect_bank() returns on the first keyword
+  # match, so CC-specific keywords here short-circuit before the generic "Bank
+  # of America" keyword in the bofa entry below catches checking statements.
+  bofa_cc:
+    display_name: "Bank of America (Credit Card)"
+    keywords:
+      - "customized cash rewards"   # BofA Custom Cash Rewards card
+      - "unlimited cash rewards"    # BofA Unlimited Cash Rewards card
+      - "BankAmericard"             # BofA CC network brand (not on checking stmts)
+      - "bankofamerica.com/credit"  # BofA CC portal URL
+      - "BofA Customized Cash"      # product name on card-face
+      # NOTE: "statement closing date", "minimum payment due", "travel rewards",
+      # "premium rewards" were removed — they appear in Discover, Chase and other
+      # CC statements and cause false-positive bank detection.
+    parser: ConfigurableParser
+    config:
+      currency: USD
+      credit_keywords:
+        - "PAYMENT THANK YOU"
+        - "PAYMENT - THANK YOU"
+        - "ONLINE PAYMENT"
+        - "AUTOMATIC PAYMENT"
+        - "MOBILE PAYMENT"
+        - "REFUND"
+        - "REVERSAL"
+        - "CREDIT ADJUSTMENT"
+      paren_is_credit: true
+      trailing_cr_dr: false
+      skip_keywords:
+        - "PREVIOUS BALANCE"
+        - "NEW BALANCE"
+        - "STATEMENT BALANCE"
+        - "MINIMUM PAYMENT DUE"
+        - "MINIMUM PAYMENT"
+        - "PAYMENT DUE DATE"
+        - "PAYMENT DUE"
+        - "STATEMENT CLOSING DATE"
+        - "AVAILABLE CREDIT"
+        - "CREDIT LINE"
+        - "CREDIT LIMIT"
+        - "TOTAL FEES"
+        - "TOTAL INTEREST CHARGED"
+        - "TOTAL INTEREST"
+        - "TOTAL CREDITS"
+        - "TOTAL DEBITS"
+        - "TOTAL NEW CHARGES"
+        - "INTEREST CHARGE"
+        - "FEES CHARGED"
+        - "ACCOUNT SUMMARY"
+        - "REWARDS SUMMARY"
+        - "CASH REWARDS SUMMARY"
+        - "DAILY PERIODIC RATE"
+        - "ANNUAL PERCENTAGE RATE"
+
+  bofa:
+    display_name: "Bank of America"
+    keywords:
+      - "Bank of America"
+      - "bankofamerica.com"
+      - "BofA"
+    parser: ConfigurableParser
+    config:
+      currency: USD
+      # For BofA checking statements, every transaction sits under a section
+      # heading that determines direction. We use section-aware parsing
+      # instead of keyword guessing — far more reliable since strings like
+      # "PAYMENT" appear in both "ZELLE PAYMENT TO" (debit) and
+      # "ZELLE PAYMENT FROM" (credit).
+      section_headers:
+        credit:
+          - "Deposits and other credits"
+          - "Deposits and additions"
+          - "Other credits"
+          - "Interest paid"
+        debit:
+          - "Withdrawals and other subtractions"
+          - "Withdrawals and other debits"
+          - "ATM and debit card subtractions"
+          - "Checks"
+          - "Service fees"
+          - "Other deductions"
+      # Credit-card BofA statements have no sections — keyword fallback
+      # still works for those.
+      credit_keywords: ["REFUND", "REVERSAL", "PAYMENT - THANK YOU",
+                        "PAYMENT THANK YOU"]
+      paren_is_credit: true
+      trailing_cr_dr: false
+      skip_keywords:
+        - "BEGINNING BALANCE"
+        - "ENDING BALANCE"
+        - "PREVIOUS BALANCE"
+        - "NEW BALANCE"
+        - "TOTAL FEES"
+        - "TOTAL INTEREST"
+        - "MINIMUM PAYMENT"
+        - "PAYMENT DUE DATE"
+        - "AVAILABLE CREDIT"
+        - "CREDIT LINE"
+        - "ACCOUNT SUMMARY"
+        - "TOTAL FOR THIS PERIOD"
+        - "TOTAL YEAR-TO-DATE"
+        - "DAILY LEDGER BALANCES"
+        - "DAILY BALANCES"
+
+  # IMPORTANT: discover must appear BEFORE capital_one.
+  # Since Capital One acquired Discover in 2024, Discover statements now contain
+  # "issued by Discover, a division of Capital One, N.A." on page 2.
+  # Any generic "Capital One" keyword in the capital_one entry would match
+  # that disclaimer text before the Discover entry is ever checked.
+  discover:
+    display_name: "Discover"
+    keywords:
+      - "DISCOVER IT"        # Product name — page 1 header of Discover It cards
+      - "Discover it"        # mixed-case variant
+      - "Discover Bank"
+      - "Discover Card"
+      - "discover.com"
+    parser: ConfigurableParser
+    config:
+      currency: USD
+      credit_keywords: ["PAYMENT - THANK YOU", "PAYMENT THANK YOU",
+                        "AUTOMATIC PAYMENT", "REFUND", "CASHBACK BONUS",
+                        "REDEMPTION", "CREDIT"]
+      paren_is_credit: true
+      skip_keywords:
+        - "PREVIOUS BALANCE"
+        - "NEW BALANCE"
+        - "PAYMENT DUE"
+        - "MINIMUM PAYMENT"
+        - "INTEREST CHARGE"
+        - "CASHBACK MATCH"
+        - "AVAILABLE CREDIT"
+        - "CREDIT LIMIT"
+        - "ACCOUNT SUMMARY"
+        - "REWARDS SUMMARY"
+
+  capital_one:
+    display_name: "Capital One"
+    keywords:
+      # Use card-product or domain keywords only — avoid the bare phrase
+      # "Capital One" which appears inside Discover's legal boilerplate
+      # ("issued by Discover, a division of Capital One, N.A.") since
+      # Discover became a Capital One subsidiary in 2024.
+      - "capitalone.com"        # URL only appears on genuine CapOne statements
+      - "Capital One Venture"   # Venture card
+      - "Capital One Quicksilver"  # Quicksilver card
+      - "Capital One Savor"     # Savor card
+      - "Capital One Spark"     # Spark business card
+      - "CAPITAL ONE BANK"      # entity name on checking/savings stmts
+    parser: CapitalOneParser
+
+  citi:
+    display_name: "Citi"
+    keywords:
+      - "Citibank"
+      - "citi.com"
+      - "Citi Card"
+      - "CITIBANK N.A."
+      - "Citigroup"
+    parser: ConfigurableParser
+    config:
+      currency: USD
+      credit_keywords: ["PAYMENT", "REFUND", "CREDIT BALANCE",
+                        "REVERSAL", "THANK YOU"]
+      paren_is_credit: true
+      skip_keywords:
+        - "PREVIOUS BALANCE"
+        - "NEW BALANCE"
+        - "STATEMENT BALANCE"
+        - "MINIMUM DUE"
+        - "PAYMENT DUE"
+        - "AVAILABLE CREDIT"
+        - "CREDIT LIMIT"
+        - "TOTAL FEES"
+        - "TOTAL INTEREST"
+        - "ACCOUNT SUMMARY"
+
+  zolve:
+    display_name: "Zolve"
+    keywords:
+      - "Zolve"
+      - "zolve.com"
+      - "Community Federal Savings"   # Zolve's BIN sponsor bank
+    parser: ConfigurableParser
+    config:
+      currency: USD
+      credit_keywords: ["PAYMENT", "REFUND", "CREDIT", "REVERSAL",
+                        "CASHBACK", "REWARDS REDEMPTION"]
+      paren_is_credit: true
+      skip_keywords:
+        - "PREVIOUS BALANCE"
+        - "NEW BALANCE"
+        - "STATEMENT BALANCE"
+        - "PAYMENT DUE"
+        - "MINIMUM PAYMENT"
+        - "AVAILABLE CREDIT"
+        - "CREDIT LIMIT"
+        - "ACCOUNT SUMMARY"
+
+  # ──────────────────────────── INDIAN BANKS ──────────────────────── #
+  hdfc:
+    display_name: "HDFC Bank"
+    keywords:
+      - "HDFC Bank"
+      - "hdfcbank.com"
+    parser: HdfcParser
+
+  icici:
+    display_name: "ICICI Bank"
+    keywords:
+      - "ICICI Bank"
+      - "icicibank.com"
+      - "ICICI Credit Card"
+    parser: ConfigurableParser
+    config:
+      currency: INR
+      date_formats: ["%d/%m/%Y", "%d/%m/%y", "%d-%m-%Y",
+                     "%d-%b-%Y", "%d %b %Y", "%d %b'%y"]
+      credit_keywords: ["PAYMENT RECEIVED", "REFUND", "CREDIT",
+                        "REVERSAL", "THANK YOU"]
+      trailing_cr_dr: true       # Indian statements use "1,234.00 CR/DR"
+      paren_is_credit: false
+      skip_keywords:
+        - "OPENING BALANCE"
+        - "CLOSING BALANCE"
+        - "PREVIOUS BALANCE"
+        - "TOTAL AMOUNT DUE"
+        - "MINIMUM AMOUNT DUE"
+        - "AVAILABLE CREDIT"
+        - "CREDIT LIMIT"
+        - "AVAILABLE CASH"
+        - "PAYMENT DUE DATE"
+        - "STATEMENT SUMMARY"
+
+  sbi:
+    display_name: "SBI Card"
+    keywords:
+      - "State Bank of India"
+      - "onlinesbi.com"
+      - "SBI CARD"
+      - "SBICARD"
+      - "sbicard.com"
+    parser: ConfigurableParser
+    config:
+      currency: INR
+      date_formats: ["%d/%m/%Y", "%d/%m/%y", "%d-%m-%Y",
+                     "%d-%b-%Y", "%d %b %Y"]
+      credit_keywords: ["PAYMENT RECEIVED", "REFUND", "REVERSAL",
+                        "CREDIT", "PAYMENT"]
+      trailing_cr_dr: true
+      paren_is_credit: false
+      skip_keywords:
+        - "OPENING BALANCE"
+        - "CLOSING BALANCE"
+        - "PREVIOUS BALANCE"
+        - "TOTAL OUTSTANDING"
+        - "TOTAL AMOUNT DUE"
+        - "MINIMUM AMOUNT DUE"
+        - "CREDIT LIMIT"
+        - "AVAILABLE CREDIT"
+        - "CASH LIMIT"
+        - "PAYMENT DUE DATE"
+        - "STATEMENT SUMMARY"
+
+# Fallback when no bank keyword matches
+default_parser: GenericParser

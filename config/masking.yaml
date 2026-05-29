@@ -1,0 +1,45 @@
+# Sensitive data masking rules
+# Applied to transaction descriptions before writing to Silver/Gold layers.
+# All patterns are implemented in pipeline/masker.py — this file controls enable/disable.
+
+masking:
+  # 16-digit card numbers: Visa, Mastercard, Discover — 4-4-4-4 format
+  # Handles: spaces, dashes, or no separator  e.g. 4111 1111 1111 1234 → **** **** **** 1234
+  card_16digit:
+    enabled: true
+
+  # 15-digit card numbers: American Express — 4-6-5 format
+  # Handles: spaces, dashes, or no separator  e.g. 3782 822463 10005 → **** ****** *0005
+  card_15digit_amex:
+    enabled: true
+
+  # Account / routing numbers: standalone digit sequences (6–18 digits)
+  # 6-digit minimum covers routing number prefixes; 18-digit max covers IBAN-length numbers.
+  # Applied AFTER card patterns so already-masked cards aren't re-matched.
+  account_number:
+    enabled: true
+    min_digits: 6
+    max_digits: 18
+
+  # US phone numbers: (800) 555-1234 | 800-555-1234 | 800.555.1234 | +1 800 555 1234
+  phone_number:
+    enabled: true
+    replacement: '***-***-****'
+
+  # Social Security Numbers with separators: 123-45-6789 or 123 45 6789
+  # Raw 9-digit SSNs (123456789) are caught by the account_number rule above.
+  ssn:
+    enabled: true
+    replacement: '***-**-****'
+
+  # Cardholder name columns — replaces any DataFrame column whose name indicates
+  # it holds a person's name (e.g. 'name', 'cardholder').
+  # Note: names embedded in transaction descriptions require NLP and are not masked here;
+  # structured bank data rarely includes full names inside description fields.
+  cardholder_name:
+    enabled: true
+    replacement: 'Account Holder'
+
+  # Transaction amounts are always preserved (required for analytics)
+  amount:
+    enabled: false

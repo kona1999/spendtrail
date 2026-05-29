@@ -1,0 +1,929 @@
+categories:
+  Income:
+    type: income
+    sub_categories:
+      Salary:
+        keywords:
+        - PAYROLL
+        - SALARY
+        - DIRECT DEP
+        - DIRECT DEPOSIT
+        - DIR DEP
+        - DES:PAYROLL
+      Bonus:
+        keywords:
+        - BONUS
+        - COMMISSION
+        - INCENTIVE
+      Freelance:
+        keywords:
+        - UPWORK
+        - FIVERR
+        - TOPTAL
+        - CONTRACT PAYMENT
+        - INVOICE PAYMENT
+        - STRIPE PAYOUT
+        - PAYPAL PAYOUT
+      Investment Income:
+        keywords:
+        - DIVIDEND
+        - INTEREST PAID
+        - INTEREST EARNED
+        - CAPITAL GAIN
+        - VANGUARD DIV
+        - FIDELITY DIV
+      Refund:
+        keywords:
+        - REFUND
+        - RETURNED
+        - REVERSAL
+        - TAX REF
+        - IRS TREAS
+        - TREASURY
+      Cashback:
+        keywords:
+        - CASHBACK
+        - CASH BACK
+        - REWARDS REDEMPTION
+        - REWARDS CREDIT
+        - STATEMENT CREDIT
+      Reimbursement:
+        keywords:
+        - REIMBURSEMENT
+        - REIMB
+        - EXPENSE REPORT
+      Scholarship:
+        keywords:
+        - SCHOLARSHIP
+        - STIPEND
+        - GRANT DISBURSEMENT
+        - FELLOWSHIP
+      Gift Received:
+        keywords:
+        - GIFT FROM
+  Financial Movement:
+    type: movement
+    sub_categories:
+      Card Payment:
+        keywords:
+        - AMERICAN EXPRESS
+        - AMEX EPAYMENT
+        - AMEX*EPAYMENT
+        - DES:ACH PMT
+        - CHASE CREDIT
+        - CHASE EPAY
+        - CITI CARD
+        - CITICARDS
+        - DISCOVER E-PAYMENT
+        - 'DISCOVER DES:'
+        - DISCOVER PAYMENT
+        - CAPITAL ONE
+        - BANK OF AMERICA CREDIT CARD
+        - ZOLVE INNOVATIONS
+        - CREDIT CARD PAYMENT
+        - CC PAYMENT
+      Person-to-Person:
+        keywords:
+        - ZELLE
+        - VENMO
+        - CASH APP
+        - CASHAPP
+        - PAYPAL
+        - POPMONEY
+      Remittance:
+        keywords:
+        - REMITLY
+        - RMTLY
+        - WISE
+        - TRANSFERWISE
+        - WESTERN UNION
+        - MONEYGRAM
+        - XOOM
+        - RIA MONEY
+      Investment:
+        keywords:
+        - VANGUARD
+        - FIDELITY
+        - CHARLES SCHWAB
+        - SCHWAB BROKER
+        - ROBINHOOD
+        - MERRILL LYNCH
+        - MERRILL EDGE
+        - ETRADE
+        - E*TRADE
+        - TD AMERITRADE
+        - WEALTHFRONT
+        - BETTERMENT
+        - COINBASE
+        - BINANCE
+        - KRAKEN
+        - ZERODHA
+        - GROWW
+        - 401K
+        - ROTH IRA
+        - TRADITIONAL IRA
+      ATM Cash Withdrawal:
+        keywords:
+        - ATM
+        - WITHDRWL
+        - WITHDRAWAL
+        - CASH WD
+        - CASH WITHDRAWAL
+      Internal Transfer:
+        keywords:
+        - TRANSFER TO
+        - TRANSFER FROM
+        - ONLINE TRANSFER
+        - BANK TRANSFER
+        - WIRE TRANSFER
+        - ACH TRANSFER
+  Housing & Bills:
+    type: expense
+    sub_categories:
+      Rent / Mortgage:
+        keywords:
+        - RENT PAYMENT
+        - 'RENT - '
+        - MORTGAGE
+        - MORTG PMT
+        - PROPERTY MGMT
+        - APARTMENT
+      Property Tax / HOA:
+        keywords:
+        - PROPERTY TAX
+        - HOA
+        - CONDO FEE
+      Home Insurance:
+        keywords:
+        - HOME INSURANCE
+        - RENTERS INS
+        - LEMONADE
+        - HOMEOWNERS
+      Electricity:
+        keywords:
+        - ELECTRIC
+        - TXU ENERGY
+        - RELIANT ENERGY
+        - GREEN MOUNTAIN
+        - DUKE ENERGY
+        - CON EDISON
+        - PG&E
+        - PGE
+      Gas (Utility):
+        keywords:
+        - ATMOS ENERGY
+        - GAS BILL
+        - NATURAL GAS
+        - NICOR
+        - CENTERPOINT
+      Water & Trash:
+        keywords:
+        - WATER BILL
+        - 'CITY OF '
+        - WASTE MANAGEMENT
+        - REPUBLIC SERVICES
+      Internet:
+        keywords:
+        - COMCAST
+        - XFINITY
+        - SPECTRUM
+        - AT&T INTERNET
+        - FIOS
+        - VERIZON FIOS
+        - COX COMM
+        - CENTURYLINK
+      Mobile / Phone:
+        keywords:
+        - T-MOBILE
+        - T MOBILE
+        - VERIZON WIRELESS
+        - AT&T MOBILITY
+        - MINT MOBILE
+        - GOOGLE FI
+        - VISIBLE
+        - CRICKET WIRELESS
+        - AIRTEL
+        - JIO
+        - BSNL
+      Health Insurance:
+        keywords:
+        - HEALTH INS
+        - BLUE CROSS
+        - BLUE SHIELD
+        - AETNA
+        - UNITED HEALTHCARE
+        - CIGNA
+        - KAISER
+        - HUMANA
+      Car Insurance:
+        keywords:
+        - GEICO
+        - PROGRESSIVE
+        - STATE FARM
+        - ALLSTATE
+        - LIBERTY MUTUAL
+        - USAA
+        - AUTO INSURANCE
+      Other Insurance:
+        keywords:
+        - LIFE INSURANCE
+        - PET INSURANCE
+        - TERM LIFE
+        - INSURANCE PREMIUM
+  Food:
+    type: expense
+    sub_categories:
+      Groceries:
+        keywords:
+        - WHOLE FOODS
+        - TRADER JOE
+        - SAFEWAY
+        - KROGER
+        - PUBLIX
+        - WEGMANS
+        - HEB
+        - H-E-B
+        - H E B
+        - ALDI
+        - SPROUTS
+        - RALPHS
+        - STOP & SHOP
+        - FOOD LION
+        - HARRIS TEETER
+        - GIANT FOOD
+        - WINCO
+        - GROCERY
+        - SUPERMARKET
+        - INDIAN GROCERY
+        - PATEL BROTHERS
+        - SUBZI MANDI
+      Dining:
+        keywords:
+        - RESTAURANT
+        - BISTRO
+        - DINER
+        - GRILL
+        - STEAKHOUSE
+        - PIZZERIA
+        - CAFE
+        - CHIPOTLE
+        - PANERA
+        - OLIVE GARDEN
+        - APPLEBEE
+        - CHEESECAKE FACTORY
+        - CHICK-FIL-A
+        - TACO BELL
+        - MCDONALD
+        - BURGER KING
+        - WENDY
+        - POPEYES
+        - SUBWAY
+        - JIMMY JOHN
+        - FIVE GUYS
+        - SHAKE SHACK
+        - IN-N-OUT
+        - DOMINOS
+        - PIZZA HUT
+        - PAPA JOHN
+      Coffee:
+        keywords:
+        - STARBUCKS
+        - DUNKIN
+        - PEET'S COFFEE
+        - BLUE BOTTLE
+        - PHILZ
+        - TIM HORTONS
+        - COFFEE SHOP
+      Delivery:
+        keywords:
+        - DOORDASH
+        - DOOR DASH
+        - UBER EATS
+        - GRUBHUB
+        - GRUB HUB
+        - POSTMATES
+        - INSTACART
+        - AMAZON FRESH
+        - SWIGGY
+        - ZOMATO
+        - BLINKIT
+        - ZEPTO
+      Bars / Alcohol:
+        keywords:
+        - BAR & GRILL
+        - TAVERN
+        - BREWERY
+        - PUB
+        - WINE SHOP
+        - LIQUOR STORE
+        - TOTAL WINE
+        - BEVMO
+      Snacks / Convenience:
+        keywords:
+        - 7-ELEVEN
+        - 7 ELEVEN
+        - CIRCLE K
+        - WAWA
+        - CONVENIENCE
+  Transport:
+    type: expense
+    sub_categories:
+      Gas / Fuel:
+        keywords:
+        - SHELL
+        - CHEVRON
+        - EXXON
+        - MOBIL
+        - BP GAS
+        - VALERO
+        - SPEEDWAY
+        - 76 STATION
+        - CITGO
+        - SUNOCO
+        - GAS STATION
+      Rideshare:
+        keywords:
+        - UBER
+        - LYFT
+        - OLA
+        - RAPIDO
+        - 'GRAB '
+      Public Transit:
+        keywords:
+        - METRO
+        - MTA
+        - BART
+        - WMATA
+        - DART
+        - CALTRAIN
+        - AMTRAK
+        - TRANSIT
+        - SUBWAY METRO
+      Parking:
+        keywords:
+        - PARKING
+        - PARKMOBILE
+        - PARK MOBILE
+        - SPOTHERO
+        - LAZ PARKING
+      Tolls:
+        keywords:
+        - TOLL
+        - EZ PASS
+        - E-ZPASS
+        - FASTRAK
+        - SUNPASS
+      Car Maintenance:
+        keywords:
+        - AUTO REPAIR
+        - OIL CHANGE
+        - JIFFY LUBE
+        - VALVOLINE
+        - FIRESTONE
+        - MIDAS
+        - DISCOUNT TIRE
+        - GOODYEAR
+        - PEP BOYS
+        - CAR WASH
+        - KWIK KAR
+        - JIFFY LUBE
+        - TAKE 5 OIL
+        - MAVIS TIRE
+        - CHRISTIAN BROTHERS
+        - GREASE MONKEY
+      Air Travel (commute):
+        keywords:
+        - AIRLINES
+        - AIRWAYS
+        - DELTA
+        - UNITED AIRLINES
+        - AMERICAN AIRLINES
+        - SOUTHWEST
+        - JETBLUE
+        - SPIRIT AIRLINES
+        - FRONTIER
+        - ALASKA AIR
+        - INDIGO
+        - SPICEJET
+        - AIR INDIA
+        - EMIRATES
+        - LUFTHANSA
+      DMV / Registration:
+        keywords:
+        - DMV
+        - VEHICLE REG
+        - AUTO REG
+  Shopping:
+    type: expense
+    sub_categories:
+      Clothing:
+        keywords:
+        - H&M
+        - ZARA
+        - UNIQLO
+        - FOREVER 21
+        - OLD NAVY
+        - GAP
+        - BANANA REPUBLIC
+        - J.CREW
+        - JCREW
+        - MACY
+        - NORDSTROM
+        - MARSHALLS
+        - TJ MAXX
+        - ROSS DRESS
+        - LULULEMON
+        - NIKE
+        - ADIDAS
+        - UNDER ARMOUR
+        - MYNTRA
+        - AJIO
+        - FABINDIA
+      Electronics:
+        keywords:
+        - BEST BUY
+        - APPLE STORE
+        - MICROCENTER
+        - MICRO CENTER
+        - B&H PHOTO
+        - NEWEGG
+        - FRY'S
+        - GAMESTOP
+      Home Goods:
+        keywords:
+        - IKEA
+        - WAYFAIR
+        - POTTERY BARN
+        - WEST ELM
+        - CRATE & BARREL
+        - HOME DEPOT
+        - LOWE'S
+        - LOWES
+        - BED BATH
+        - HOMEGOODS
+        - AT HOME
+      Personal Care:
+        keywords:
+        - ULTA
+        - SEPHORA
+        - BARBER
+        - SALON
+        - GREAT CLIPS
+        - SUPERCUTS
+        - NAIL SPA
+        - NYKAA
+      Books:
+        keywords:
+        - BARNES & NOBLE
+        - BARNES AND NOBLE
+        - BOOKSTORE
+        - HALF PRICE BOOKS
+      Sports / Outdoor:
+        keywords:
+        - DICK'S SPORTING
+        - REI
+        - ACADEMY SPORTS
+        - BASS PRO
+        - CABELA
+      General / Online:
+        keywords:
+        - AMAZON
+        - AMZN
+        - WALMART
+        - TARGET
+        - COSTCO
+        - SAM'S CLUB
+        - SAMS CLUB
+        - EBAY
+        - ETSY
+        - FLIPKART
+        - MEESHO
+  Health:
+    type: expense
+    sub_categories:
+      Medical:
+        keywords:
+        - 'DR '
+        - 'MD '
+        - MEDICAL CENTER
+        - HOSPITAL
+        - CLINIC
+        - URGENT CARE
+        - PHYSICIAN
+        - PEDIATRIC
+        - APOLLO
+        - FORTIS
+      Pharmacy:
+        keywords:
+        - CVS
+        - WALGREENS
+        - RITE AID
+        - PHARMACY
+        - MEDPLUS
+        - 1MG
+        - TATA 1MG
+        - PRACTO
+      Dental:
+        keywords:
+        - DENTAL
+        - ORTHODONTIC
+        - ORTHODONTICS
+        - DENTIST
+      Vision:
+        keywords:
+        - OPTICAL
+        - EYE CARE
+        - LENSCRAFTERS
+        - WARBY PARKER
+        - EYEMART
+      Fitness:
+        keywords:
+        - GYM
+        - PLANET FITNESS
+        - LA FITNESS
+        - ANYTIME FITNESS
+        - EQUINOX
+        - ORANGETHEORY
+        - CULT FIT
+        - CULTFIT
+        - GOLDS GYM
+        - PELOTON
+      Therapy:
+        keywords:
+        - THERAPY
+        - COUNSEL
+        - PSYCHIATR
+        - BETTERHELP
+        - TALKSPACE
+      Supplements:
+        keywords:
+        - VITAMIN SHOP
+        - GNC
+        - SUPPLEMENT
+  Subscriptions:
+    type: expense
+    sub_categories:
+      Streaming Video:
+        keywords:
+        - NETFLIX
+        - DISNEY+
+        - DISNEY PLUS
+        - HULU
+        - HBO MAX
+        - MAX*
+        - PEACOCK
+        - PARAMOUNT+
+        - PRIME VIDEO
+        - HOTSTAR
+        - JIO CINEMA
+        - SONY LIV
+        - ZEE5
+      Streaming Music:
+        keywords:
+        - SPOTIFY
+        - APPLE MUSIC
+        - YOUTUBE PREMIUM
+        - YOUTUBE MUSIC
+        - PANDORA
+        - TIDAL
+        - DEEZER
+      Software:
+        keywords:
+        - ADOBE
+        - MICROSOFT 365
+        - OFFICE 365
+        - MICROSOFT*OFFICE
+        - NOTION
+        - FIGMA
+        - GITHUB
+        - GITLAB
+        - JETBRAINS
+        - 1PASSWORD
+        - DASHLANE
+        - GRAMMARLY
+        - EVERNOTE
+        - TRELLO
+        - ASANA
+        - ZAPIER
+      Cloud Storage:
+        keywords:
+        - ICLOUD
+        - APPLE.COM/BILL
+        - GOOGLE STORAGE
+        - GOOGLE ONE
+        - DROPBOX
+        - BOX.COM
+      AI Tools:
+        keywords:
+        - CHATGPT
+        - OPENAI
+        - ANTHROPIC
+        - CLAUDE.AI
+        - PERPLEXITY
+        - MIDJOURNEY
+        - COPILOT
+        - CURSOR
+      News / Magazines:
+        keywords:
+        - NEW YORK TIMES
+        - NYTIMES
+        - WSJ
+        - WASHINGTON POST
+        - FT.COM
+        - ECONOMIST
+        - SUBSTACK
+        - MEDIUM.COM
+      VPN / Security:
+        keywords:
+        - NORDVPN
+        - EXPRESSVPN
+        - MULLVAD
+        - PROTONVPN
+      Audiobooks:
+        keywords:
+        - AUDIBLE
+        - KINDLE UNLIMITED
+        - SCRIBD
+  Entertainment:
+    type: expense
+    sub_categories:
+      Movies:
+        keywords:
+        - AMC THEATRES
+        - AMC THEATERS
+        - REGAL CINEMAS
+        - CINEMARK
+        - MOVIE TICKETS
+        - BOOKMYSHOW
+        - PVR
+        - INOX
+      Live Events:
+        keywords:
+        - TICKETMASTER
+        - STUBHUB
+        - EVENTBRITE
+        - LIVE NATION
+        - CONCERT
+      Video Games:
+        keywords:
+        - STEAM
+        - PLAYSTATION
+        - PSN
+        - XBOX
+        - NINTENDO
+        - EPIC GAMES
+        - BLIZZARD
+      Hobbies:
+        keywords:
+        - MICHAELS
+        - HOBBY LOBBY
+        - JOANN
+        - BLICK ART
+        - AC MOORE
+      Museums / Attractions:
+        keywords:
+        - MUSEUM
+        - AQUARIUM
+        - ZOO
+        - THEME PARK
+        - SIX FLAGS
+        - DISNEYLAND
+  Education:
+    type: expense
+    sub_categories:
+      Tuition:
+        keywords:
+        - TUITION
+        - UNIVERSITY
+        - COLLEGE TUITION
+        - STUDENT ACCT
+      Textbooks:
+        keywords:
+        - TEXTBOOK
+        - CHEGG
+        - CAMPUS BOOK
+      Online Courses:
+        keywords:
+        - COURSERA
+        - UDEMY
+        - MASTERCLASS
+        - EDX
+        - LINKEDIN LEARNING
+        - SKILLSHARE
+        - PLURALSIGHT
+        - DATACAMP
+        - CODECADEMY
+      Conferences:
+        keywords:
+        - CONFERENCE
+        - WORKSHOP REG
+        - SUMMIT REG
+      Tutoring / Test Prep:
+        keywords:
+        - KAPLAN
+        - PRINCETON REVIEW
+        - TUTORING
+      Certification:
+        keywords:
+        - AWS CERT
+        - CERTIFICATION EXAM
+        - PMP EXAM
+        - CFA EXAM
+        - PEARSON VUE
+  Travel:
+    type: expense
+    sub_categories:
+      Flights (Vacation):
+        keywords:
+        - EXPEDIA
+        - PRICELINE
+        - ORBITZ
+        - KAYAK
+        - MAKEMYTRIP
+        - GOIBIBO
+      Hotels:
+        keywords:
+        - HOTEL
+        - MARRIOTT
+        - HILTON
+        - HYATT
+        - IHG
+        - HOLIDAY INN
+        - BEST WESTERN
+        - RADISSON
+        - WYNDHAM
+        - HOTELS.COM
+        - BOOKING.COM
+      Vacation Rentals:
+        keywords:
+        - AIRBNB
+        - VRBO
+        - VACASA
+      Tours / Experiences:
+        keywords:
+        - VIATOR
+        - GETYOURGUIDE
+        - TOUR BOOKING
+      Travel Insurance:
+        keywords:
+        - TRAVEL INS
+        - TRIP INSURANCE
+      Visa / Passport:
+        keywords:
+        - PASSPORT
+        - VISA APPL
+        - VISA SERVICES
+        - CGI VISA
+        - VFS GLOBAL
+  Family / Kids:
+    type: expense
+    sub_categories:
+      Childcare:
+        keywords:
+        - DAYCARE
+        - CHILDCARE
+        - BRIGHT HORIZONS
+        - KINDERCARE
+        - BABYSITT
+      K-12 School:
+        keywords:
+        - SCHOOL TUITION
+        - PRIVATE SCHOOL
+        - PUBLIC SCHOOL
+        - ELEMENTARY
+        - MIDDLE SCHOOL
+        - HIGH SCHOOL
+      Kids' Activities:
+        keywords:
+        - SPORTS LEAGUE
+        - MUSIC LESSON
+        - DANCE STUDIO
+        - KARATE
+        - GYMNASTIC
+        - SWIM CLASS
+      Baby Supplies:
+        keywords:
+        - DIAPER
+        - HUGGIES
+        - PAMPERS
+        - ENFAMIL
+        - SIMILAC
+      Aging Parents:
+        keywords:
+        - ASSISTED LIVING
+        - SENIOR CARE
+        - HOME HEALTH
+  Pets:
+    type: expense
+    sub_categories:
+      Pet Food:
+        keywords:
+        - PETSMART
+        - PETCO
+        - CHEWY
+        - PET FOOD
+      Vet:
+        keywords:
+        - VETERINARY
+        - VET CLINIC
+        - BANFIELD
+        - VCA ANIMAL
+      Grooming:
+        keywords:
+        - PET GROOM
+        - DOG GROOM
+      Boarding / Walking:
+        keywords:
+        - ROVER
+        - WAG!
+        - PET BOARD
+        - DOG DAYCARE
+  Charity & Gifts:
+    type: expense
+    sub_categories:
+      Charitable Donations:
+        keywords:
+        - GOFUNDME
+        - DONATION
+        - CHARITY
+        - RED CROSS
+        - UNICEF
+        - DONORSCHOOSE
+        - UNITED WAY
+      Religious Giving:
+        keywords:
+        - CHURCH
+        - TEMPLE
+        - MOSQUE
+        - SYNAGOGUE
+        - TITHE
+      Personal Gifts:
+        keywords:
+        - GIFT CARD
+        - 1-800-FLOWERS
+        - EDIBLE ARRANGE
+        - WEDDING
+        - BIRTHDAY GIFT
+      Festival / Holiday:
+        keywords:
+        - DIWALI
+        - CHRISTMAS GIFT
+        - HOLIDAY GIFT
+  Fees & Taxes:
+    type: expense
+    sub_categories:
+      Bank Fees:
+        keywords:
+        - OVERDRAFT FEE
+        - MAINTENANCE FEE
+        - MONTHLY FEE
+        - SERVICE CHARGE
+        - MINIMUM BALANCE FEE
+      ATM Fees:
+        keywords:
+        - ATM FEE
+        - NON-NETWORK ATM
+      Late Fees:
+        keywords:
+        - LATE FEE
+        - LATE PAYMENT FEE
+        - RETURNED PAYMENT
+      Foreign Transaction:
+        keywords:
+        - FOREIGN TRANSACTION FEE
+        - FX FEE
+        - INTERNATIONAL TRANSACTION FEE
+      Tax Payment:
+        keywords:
+        - IRS USATAXPYMT
+        - IRS PAYMENT
+        - STATE TAX
+        - FEDERAL TAX
+        - FRANCHISE TAX
+      Tax Preparation:
+        keywords:
+        - TURBOTAX
+        - H&R BLOCK
+        - TAXACT
+        - H AND R BLOCK
+      Government:
+        keywords:
+        - DMV FEE
+        - COURT FEE
+        - PARKING TICKET
+      Service Fee:
+        keywords:
+        - SERVICE FEE
+        - PROCESSING FEE
+        - PLATFORM FEE
+        - TRANSACTION FEE
+        - CONVENIENCE FEE
+        - ADMIN FEE
+        - ADMINISTRATION FEE
+  Misc:
+    type: expense
+    sub_categories:
+      Other:
+        keywords: []
+default_category: Misc
+default_sub_category: Other

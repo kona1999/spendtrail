@@ -1,0 +1,1294 @@
+"""
+SpendTrail — Home page, login, signup, and OTP verification UI.
+"""
+
+import os
+import sys
+from pathlib import Path
+
+import streamlit as st
+
+sys.path.insert(0, str(Path(__file__).parent.parent))
+from dashboard.auth import (
+    check_lockout,
+    clear_failed_attempts,
+    find_user,
+    generate_otp,
+    get_google_oauth_url,
+    handle_oauth_callback,
+    record_failed_attempt,
+    register_user,
+    send_otp_email,
+    send_password_reset_email,
+    update_password,
+    verify_otp_code,
+    verify_password_login,
+)
+
+# ------------------------------------------------------------------ #
+#  CONSTANTS                                                           #
+# ------------------------------------------------------------------ #
+# ------------------------------------------------------------------ #
+#  CURRENCY OPTIONS                                                    #
+# ------------------------------------------------------------------ #
+CURRENCIES = {
+    "$ USD":   ("USD", "$"),
+    "₹ INR":   ("INR", "₹"),
+    "€ EUR":   ("EUR", "€"),
+    "£ GBP":   ("GBP", "£"),
+    "A$ AUD":  ("AUD", "A$"),
+    "C$ CAD":  ("CAD", "C$"),
+    "S$ SGD":  ("SGD", "S$"),
+    "د.إ AED": ("AED", "د.إ"),
+}
+CURRENCY_LABELS = list(CURRENCIES.keys())
+
+
+def _apply_currency(currency_code: str) -> None:
+    """Set currency_symbol in session state from a stored currency code."""
+    for label, (code, sym) in CURRENCIES.items():
+        if code == currency_code:
+            st.session_state["currency_symbol"] = sym
+            st.session_state["currency_code"]   = code
+            return
+    st.session_state["currency_symbol"] = "$"
+    st.session_state["currency_code"]   = "USD"
+
+
+# US/Canada first, then alphabetical by region
+COUNTRY_CODES = [
+    ("+1",   "US / Canada"),
+    ("+44",  "UK"),
+    ("+61",  "Australia"),
+    ("+64",  "New Zealand"),
+    ("+91",  "India"),
+    ("+92",  "Pakistan"),
+    ("+94",  "Sri Lanka"),
+    ("+880", "Bangladesh"),
+    ("+65",  "Singapore"),
+    ("+60",  "Malaysia"),
+    ("+66",  "Thailand"),
+    ("+62",  "Indonesia"),
+    ("+63",  "Philippines"),
+    ("+81",  "Japan"),
+    ("+82",  "South Korea"),
+    ("+86",  "China"),
+    ("+852", "Hong Kong"),
+    ("+971", "UAE"),
+    ("+966", "Saudi Arabia"),
+    ("+974", "Qatar"),
+    ("+973", "Bahrain"),
+    ("+49",  "Germany"),
+    ("+33",  "France"),
+    ("+39",  "Italy"),
+    ("+34",  "Spain"),
+    ("+31",  "Netherlands"),
+    ("+46",  "Sweden"),
+    ("+47",  "Norway"),
+    ("+41",  "Switzerland"),
+    ("+55",  "Brazil"),
+    ("+52",  "Mexico"),
+    ("+54",  "Argentina"),
+    ("+27",  "South Africa"),
+    ("+234", "Nigeria"),
+    ("+254", "Kenya"),
+]
+
+CC_OPTIONS = [f"{code}  {name}" for code, name in COUNTRY_CODES]
+
+# ------------------------------------------------------------------ #
+#  THEME SYSTEM                                                        #
+# ------------------------------------------------------------------ #
+_DARK_TV = dict(
+    bg="#0e0d0b", t="#eeede8",
+    t55="rgba(255,255,255,.55)", t45="rgba(255,255,255,.45)",
+    t40="rgba(255,255,255,.40)", t38="rgba(255,255,255,.38)",
+    t35="rgba(255,255,255,.35)", t30="rgba(255,255,255,.30)",
+    t28="rgba(255,255,255,.28)", t25="rgba(255,255,255,.25)",
+    t24="rgba(255,255,255,.24)", t22="rgba(255,255,255,.22)",
+    t20="rgba(255,255,255,.20)", t18="rgba(255,255,255,.18)",
+    t12="rgba(255,255,255,.12)", t07="rgba(255,255,255,.07)",
+    t06="rgba(255,255,255,.06)", t055="rgba(255,255,255,.055)",
+    t05="rgba(255,255,255,.05)", t04="rgba(255,255,255,.04)",
+    t03="rgba(255,255,255,.03)", t025="rgba(255,255,255,.025)",
+    t02="rgba(255,255,255,.02)",
+    ac35="rgba(124,106,255,.35)", ac30="rgba(124,106,255,.30)",
+    ac25="rgba(124,106,255,.25)", ac22="rgba(124,106,255,.22)",
+    ac20="rgba(124,106,255,.20)", ac15="rgba(124,106,255,.15)",
+    ac13="rgba(124,106,255,.13)", ac12="rgba(124,106,255,.12)",
+    ac10="rgba(124,106,255,.10)", ac08="rgba(124,106,255,.08)",
+    ac07="rgba(124,106,255,.07)",
+    lp="#c8c2f4", lp2="#b0aaec", lp3="#9a94da", lbl="#8888a4",
+    sidebar="rgba(12,8,28,0.97)", sidebar_brd="rgba(110,92,220,.18)",
+    toggle_icon="☀",
+    input_bg="rgba(255,255,255,0.07)",
+    success_text="#6effa8", error_text="#ff8080", warning_text="#ffb800",
+)
+_LIGHT_TV = dict(
+    bg="#e4dfd1", t="#1a1916",
+    t55="rgba(12,11,9,.68)", t45="rgba(12,11,9,.58)",
+    t40="rgba(12,11,9,.52)", t38="rgba(12,11,9,.50)",
+    t35="rgba(12,11,9,.46)", t30="rgba(12,11,9,.42)",
+    t28="rgba(12,11,9,.38)", t25="rgba(12,11,9,.35)",
+    t24="rgba(12,11,9,.32)", t22="rgba(12,11,9,.30)",
+    t20="rgba(12,11,9,.27)", t18="rgba(12,11,9,.23)",
+    t12="rgba(12,11,9,.18)", t07="rgba(12,11,9,.13)",
+    t06="rgba(12,11,9,.10)", t055="rgba(12,11,9,.09)",
+    t05="rgba(12,11,9,.08)", t04="rgba(12,11,9,.06)",
+    # t03 is used for card/panel backgrounds — warm cream lift above the sand bg
+    t03="rgba(255,252,243,0.82)", t025="rgba(255,252,243,0.60)",
+    t02="rgba(255,252,243,0.40)",
+    ac35="rgba(100,82,220,.45)", ac30="rgba(100,82,220,.40)",
+    ac25="rgba(100,82,220,.36)", ac22="rgba(100,82,220,.32)",
+    ac20="rgba(100,82,220,.28)", ac15="rgba(100,82,220,.30)",
+    ac13="rgba(100,82,220,.22)", ac12="rgba(100,82,220,.20)",
+    ac10="rgba(100,82,220,.16)", ac08="rgba(100,82,220,.13)",
+    ac07="rgba(100,82,220,.10)",
+    lp="#3d2db0", lp2="#5040c0", lp3="#6252cc", lbl="#5a5870",
+    sidebar="rgba(205,200,186,0.99)", sidebar_brd="rgba(100,82,220,.25)",
+    toggle_icon="🌙",
+    input_bg="#f5f0e3",
+    success_text="#156b3a", error_text="#b52b2b", warning_text="#7a4400",
+)
+
+
+def _tv() -> dict:
+    """Return current theme values dict."""
+    return _LIGHT_TV if st.session_state.get("theme") == "light" else _DARK_TV
+
+
+def _toggle_theme():
+    st.session_state.theme = "light" if st.session_state.get("theme") != "light" else "dark"
+    st.rerun()
+
+
+LOGO_SVG = """
+<svg width="38" height="38" viewBox="0 0 38 38" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <circle cx="5"  cy="32" r="2.4" fill="#7c6aff" opacity="0.35"/>
+  <circle cx="12" cy="26" r="2.4" fill="#7c6aff" opacity="0.50"/>
+  <circle cx="19" cy="22" r="2.4" fill="#7c6aff" opacity="0.65"/>
+  <path d="M5 32 L14 21 L20 26 L31 12" stroke="url(#gr)" stroke-width="3.2"
+        stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="31" cy="12" r="4.5" fill="#00d4ff" opacity="0.95"/>
+  <circle cx="31" cy="12" r="8"   fill="#00d4ff" opacity="0.14"/>
+  <defs>
+    <linearGradient id="gr" x1="5" y1="32" x2="31" y2="12" gradientUnits="userSpaceOnUse">
+      <stop offset="0%"   stop-color="#7c6aff"/>
+      <stop offset="100%" stop-color="#00d4ff"/>
+    </linearGradient>
+  </defs>
+</svg>
+"""
+
+LOGO_HTML = f"""
+<div style="display:flex;align-items:center;gap:10px">
+  {LOGO_SVG}
+  <span style="font-size:1.55rem;font-weight:900;letter-spacing:-0.5px;
+               background:linear-gradient(90deg,#7c6aff,#00d4ff);
+               -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+               background-clip:text">SpendTrail</span>
+</div>
+"""
+
+# Google multicolor "G" logo — inline SVG used in the OAuth button
+_GOOGLE_G_SVG = """
+<svg width="18" height="18" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"
+     style="flex-shrink:0;display:block">
+  <path fill="#4285F4"
+    d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57
+       c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+  <path fill="#34A853"
+    d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06
+       -2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+  <path fill="#FBBC05"
+    d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18
+       C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
+  <path fill="#EA4335"
+    d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1
+       7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
+</svg>
+"""
+
+# ------------------------------------------------------------------ #
+#  CSS  (theme-aware, generated at render time)                        #
+# ------------------------------------------------------------------ #
+def _home_css() -> str:
+    t = _tv()
+    return f"""
+<style>
+.stApp {{ background: {t['bg']}; min-height: 100vh; }}
+#MainMenu, footer, header {{ visibility: hidden; }}
+.stDeployButton {{ display: none !important; }}
+.block-container {{ padding-top: 1.4rem !important; padding-bottom: 2rem !important; }}
+hr {{ border-color: {t['t07']} !important; }}
+
+.stTabs [data-baseweb="tab-list"] {{
+    background: {t['t03']} !important; border-radius: 12px !important;
+    padding: 4px !important; gap: 4px !important;
+    border: 1px solid {t['ac15']} !important; margin-bottom: 24px !important;
+}}
+.stTabs [data-baseweb="tab"] {{
+    border-radius: 8px !important; color: {t['t45']} !important;
+    font-weight: 500 !important; padding: 8px 20px !important;
+}}
+.stTabs [aria-selected="true"] {{
+    background: rgba(124,106,255,0.25) !important; color: {t['lp2']} !important;
+}}
+.stTabs [data-baseweb="tab-border"] {{ display: none !important; }}
+
+.stButton > button {{
+    border-radius: 10px !important; font-weight: 600 !important;
+    font-size: 0.9rem !important; padding: 10px 20px !important;
+    transition: all 0.22s ease !important; white-space: nowrap !important;
+}}
+.stButton > button[kind="primary"] {{
+    background: linear-gradient(135deg, #7c6aff 0%, #5a4bcc 100%) !important;
+    color: #fff !important; border: none !important;
+    box-shadow: 0 4px 18px rgba(124,106,255,0.35) !important;
+}}
+.stButton > button[kind="primary"]:hover {{
+    background: linear-gradient(135deg, #8f7dff 0%, #6a5bdc 100%) !important;
+    box-shadow: 0 6px 24px rgba(124,106,255,0.5) !important;
+    transform: translateY(-1px) !important;
+}}
+.stButton > button[kind="secondary"] {{
+    background: {t['ac08']} !important; color: {t['lp3']} !important;
+    border: 1px solid rgba(124,106,255,0.35) !important;
+}}
+.stButton > button[kind="secondary"]:hover {{
+    background: rgba(124,106,255,0.15) !important;
+    border-color: rgba(124,106,255,0.65) !important; color: {t['t']} !important;
+}}
+
+.stTextInput > div > div,
+.stTextInput > div > div > div,
+[data-baseweb="base-input"] {{
+    background: {t['input_bg']} !important;
+    border-radius: 10px !important;
+}}
+.stTextInput > div > div > input,
+.stTextInput > div > div > div > input,
+.stNumberInput > div > div > input,
+.stNumberInput > div > div > div > input,
+[data-baseweb="base-input"] input,
+[data-baseweb="base-input"] textarea {{
+    background: {t['input_bg']} !important;
+    color: {t['t']} !important;
+    -webkit-text-fill-color: {t['t']} !important;
+    border: 1px solid {t['ac25']} !important;
+    border-radius: 10px !important;
+    padding: 11px 14px !important;
+    font-size: 0.95rem !important;
+}}
+.stTextInput > div > div > input:focus,
+[data-baseweb="base-input"] input:focus {{
+    border-color: #7c6aff !important;
+    box-shadow: 0 0 0 3px rgba(124,106,255,0.18) !important;
+    outline: none !important;
+}}
+.stTextInput input::placeholder,
+[data-baseweb="base-input"] input::placeholder {{
+    color: {t['t45']} !important;
+    -webkit-text-fill-color: {t['t45']} !important;
+    opacity: 1 !important;
+}}
+.stTextInput > label, .stSelectbox > label, .stNumberInput > label {{
+    color: {t['lbl']} !important; font-size: 0.84rem !important; font-weight: 500 !important;
+}}
+.stSelectbox > div > div,
+[data-baseweb="select"] > div {{
+    background: {t['input_bg']} !important;
+    border: 1px solid {t['ac25']} !important;
+    border-radius: 10px !important;
+    color: {t['t']} !important;
+}}
+[data-testid="stMetric"] {{
+    background: {t['t03']} !important; border: 1px solid {t['ac15']} !important;
+    border-radius: 14px !important; padding: 18px 20px !important;
+}}
+[data-testid="stMetricValue"] {{ color: {t['t']} !important; }}
+[data-testid="stMetricLabel"] {{ color: {t['t45']} !important; }}
+
+.stSuccess > div, .stSuccess {{ background: rgba(0,200,100,0.1) !important; border-color: rgba(0,200,100,0.3) !important; color: {t['success_text']} !important; }}
+.stError   > div, .stError   {{ background: rgba(255,80,80,0.1)  !important; border-color: rgba(255,80,80,0.3)  !important; color: {t['error_text']}   !important; }}
+.stWarning > div, .stWarning {{ background: rgba(255,180,0,0.1)  !important; border-color: rgba(255,180,0,0.3)  !important; color: {t['warning_text']} !important; }}
+.stInfo    > div, .stInfo    {{ background: {t['ac10']} !important; border-color: {t['ac30']} !important; color: {t['lp2']} !important; }}
+.stInfo p, .stInfo span, .stInfo strong {{ color: {t['lp2']} !important; }}
+[data-testid="stNotification"] p, [data-testid="stNotification"] span {{ color: inherit !important; }}
+
+/* ── Safe-area insets ── */
+.block-container {{
+    padding-left: max(1rem, env(safe-area-inset-left)) !important;
+    padding-right: max(1rem, env(safe-area-inset-right)) !important;
+}}
+
+/* ── Tablet ≤ 900px ── */
+@media screen and (max-width: 900px) {{
+    .stTabs [data-baseweb="tab-list"] {{
+        overflow-x: auto !important; flex-wrap: nowrap !important;
+        -webkit-overflow-scrolling: touch !important; scrollbar-width: none !important;
+    }}
+    .stTabs [data-baseweb="tab-list"]::-webkit-scrollbar {{ display: none !important; }}
+    .stTabs [data-baseweb="tab"] {{
+        padding: 7px 12px !important; font-size: 0.8rem !important; white-space: nowrap !important;
+    }}
+}}
+
+/* ── Mobile ≤ 640px ── */
+@media screen and (max-width: 640px) {{
+    .block-container {{ padding-left: 0.75rem !important; padding-right: 0.75rem !important; }}
+    [data-testid="stHorizontalBlock"] {{ flex-direction: column !important; gap: 0.375rem !important; }}
+    [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {{
+        width: 100% !important; flex: 0 0 100% !important; min-width: 100% !important;
+    }}
+    [data-testid="stMetric"] {{ padding: 12px 14px !important; }}
+    .spendtrail-auth-editorial, .spendtrail-hero-preview {{ display: none !important; }}
+    .spendtrail-hero-section {{ padding: 24px 0 16px !important; }}
+    .spendtrail-hero-headline {{ font-size: 2.2rem !important; letter-spacing: -1px !important; }}
+    .spendtrail-feature-name {{ min-width: 0 !important; }}
+    .spendtrail-feature-desc {{ flex: 1 0 100% !important; padding-left: 42px !important; }}
+}}
+
+/* ── Small phones ≤ 420px ── */
+@media screen and (max-width: 420px) {{
+    .block-container {{ padding-left: 0.5rem !important; padding-right: 0.5rem !important; }}
+    .spendtrail-hero-headline {{ font-size: 1.85rem !important; }}
+    .stButton > button {{ font-size: 0.82rem !important; }}
+}}
+</style>
+"""
+
+# ------------------------------------------------------------------ #
+#  SESSION STATE                                                       #
+# ------------------------------------------------------------------ #
+def _init_state():
+    defaults = {
+        "auth_page":          "landing",
+        "otp_identifier":     "",
+        "otp_user":           None,   # user dict set when OTP is dispatched
+        "signup_success":     False,
+        "_google_oauth_url":  None,   # cached OAuth URL (stable per session for PKCE)
+        "reset_email":          "",    # email shown on _render_reset()
+        "_reset_error":         "",    # error deferred into _render_forgot()
+        "_password_reset_mode": False, # True when OTP is for password reset, not login
+    }
+    for k, v in defaults.items():
+        if k not in st.session_state:
+            st.session_state[k] = v
+
+
+def _goto(page: str):
+    st.session_state.auth_page = page
+    st.rerun()
+
+
+# ------------------------------------------------------------------ #
+#  HELPERS                                                             #
+# ------------------------------------------------------------------ #
+def _phone_input(field_label: str, key_prefix: str) -> str:
+    """Country code dropdown + number field. Returns '+1 4085551234' style string."""
+    t = _tv()
+    st.markdown(
+        f"<p style='font-size:0.84rem;font-weight:500;color:{t['lbl']};margin:0 0 4px'>"
+        f"{field_label}</p>",
+        unsafe_allow_html=True,
+    )
+    cc_col, num_col = st.columns([1.1, 2.4])
+    with cc_col:
+        selected = st.selectbox(
+            "CC",
+            options=CC_OPTIONS,
+            index=0,
+            key=f"{key_prefix}_cc",
+            label_visibility="collapsed",
+        )
+        code = selected.split()[0]   # "+1"
+    with num_col:
+        number = st.text_input(
+            "Number",
+            placeholder="4085551234",
+            key=f"{key_prefix}_num",
+            label_visibility="collapsed",
+        )
+    return f"{code}{number.strip()}" if number.strip() else ""
+
+
+def _card_header(title: str, subtitle: str = ""):
+    t = _tv()
+    st.markdown(
+        f"""
+        <div style="margin-bottom:24px">
+          <div style="font-size:1.5rem;font-weight:800;color:{t['t']};margin-bottom:6px;
+                      letter-spacing:-0.5px">{title}</div>
+          {"<div style='font-size:0.87rem;color:" + t['t38'] + "'>" + subtitle + "</div>"
+           if subtitle else ""}
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def _divider_text(text: str):
+    t = _tv()
+    st.markdown(
+        f"<p style='text-align:center;color:{t['t35']};font-size:0.84rem;"
+        f"margin:18px 0'>{text}</p>",
+        unsafe_allow_html=True,
+    )
+
+
+def _card_open():
+    t = _tv()
+    st.markdown(
+        f"<div style='background:{t['t04']};border:1px solid {t['ac22']};"
+        "border-radius:22px;padding:36px 32px 28px;backdrop-filter:blur(20px)'>",
+        unsafe_allow_html=True,
+    )
+
+
+def _card_close():
+    st.markdown("</div>", unsafe_allow_html=True)
+
+
+def _center_columns():
+    _, center, _ = st.columns([1.6, 3.2, 1.6])
+    return center
+
+
+# ------------------------------------------------------------------ #
+#  GOOGLE OAUTH HELPERS                                                #
+# ------------------------------------------------------------------ #
+
+def _ensure_google_oauth_url() -> str | None:
+    """
+    Return the cached Google OAuth URL, generating it once per Streamlit session.
+
+    Caches in st.session_state["_google_oauth_url"] so the PKCE code_verifier
+    stored in the Supabase singleton stays in sync with the URL the user sees.
+    Returns None if Supabase is not configured for Google OAuth.
+    """
+    if st.session_state.get("_google_oauth_url"):
+        return st.session_state["_google_oauth_url"]
+    try:
+        redirect_to = os.getenv("APP_URL", "http://localhost:8501")
+        result      = get_google_oauth_url(redirect_to)
+        if result["success"]:
+            st.session_state["_google_oauth_url"] = result["url"]
+            return result["url"]
+    except Exception:
+        pass
+    return None
+
+
+def _render_google_btn():
+    """
+    Render the 'Continue with Google' button if Google OAuth is configured.
+    The button is a plain <a href> styled to match the SpendTrail design.
+    """
+    url = _ensure_google_oauth_url()
+    if not url:
+        return   # Google OAuth not configured — button is simply hidden
+
+    t = _tv()
+    style = (
+        "display:flex;align-items:center;justify-content:center;gap:10px;width:100%;"
+        f"padding:11px 20px;background:{t['t04']};border:1px solid {t['ac22']};"
+        "border-radius:10px;text-decoration:none;"
+        f"color:{t['t']};font-size:0.9rem;font-weight:600;"
+        "font-family:inherit;cursor:pointer;box-sizing:border-box;"
+    )
+    # Keep opening tag, content, and closing tag on one line so Streamlit's
+    # markdown renderer doesn't treat </a> as literal text.
+    btn_html = f'<a href="{url}" target="_self" style="{style}">{_GOOGLE_G_SVG} Continue with Google</a>'
+    st.markdown(btn_html, unsafe_allow_html=True)
+    st.markdown("<div style='height:4px'></div>", unsafe_allow_html=True)
+
+
+def _check_oauth_callback() -> bool:
+    """
+    Detect and process a Supabase OAuth callback (?code= or ?error= in URL params).
+
+    Must be called at the top of show_home() before any page rendering.
+    Returns True if the callback was handled (caller should st.stop() or return).
+    """
+    params = st.query_params
+
+    # OAuth provider error (e.g. user cancelled Google sign-in)
+    if "error" in params:
+        err_desc = params.get("error_description", "Sign-in was cancelled or failed.")
+        st.error(f"Sign-in failed: {err_desc.replace('+', ' ')}")
+        st.query_params.clear()
+        return False
+
+    # PKCE success — Google OAuth redirects back with ?code=
+    code = params.get("code")
+    if not code:
+        return False
+
+    with st.spinner("Completing Google sign-in…"):
+        result = handle_oauth_callback(code)
+
+    st.query_params.clear()
+
+    if not result["success"]:
+        st.error(f"Google sign-in failed: {result['message']}")
+        return False
+
+    from dashboard.sessions import create_session as _create_session
+    _tok = _create_session(result["user"], result["token"])
+    st.session_state.logged_in         = True
+    st.session_state.user              = result["user"]
+    st.session_state._session_token    = _tok
+    st.session_state._pending_token    = _tok
+    st.session_state.auth_page         = "landing"
+    st.session_state.pop("_google_oauth_url", None)
+    st.rerun()
+    return True
+
+
+# ------------------------------------------------------------------ #
+#  NAV BAR  (logo left · currency centre · buttons right)             #
+# ------------------------------------------------------------------ #
+def _render_nav(show_auth_buttons: bool = True, show_currency: bool = False):
+    # 5-column layout: logo | currency | Log In | Sign Up | theme-toggle
+    logo_col, curr_col, b_login_col, b_signup_col, b_theme_col = st.columns(
+        [4.5, 1.1, 1.1, 1.1, 0.65]
+    )
+
+    with logo_col:
+        st.markdown(LOGO_HTML, unsafe_allow_html=True)
+
+    if show_currency:
+        with curr_col:
+            default_label = next(
+                (lbl for lbl, (code, _) in CURRENCIES.items()
+                 if code == st.session_state.get("currency_code", "USD")),
+                CURRENCY_LABELS[0],
+            )
+            selected_label = st.selectbox(
+                "Currency",
+                CURRENCY_LABELS,
+                index=CURRENCY_LABELS.index(default_label),
+                key="nav_currency",
+                label_visibility="collapsed",
+            )
+            code, sym = CURRENCIES[selected_label]
+            st.session_state["currency_symbol"] = sym
+            st.session_state["currency_code"]   = code
+
+    if show_auth_buttons:
+        with b_login_col:
+            if st.button("Log In", key="nav_login", type="secondary",
+                         use_container_width=True):
+                st.session_state.auth_page = "login"
+                st.rerun()
+        with b_signup_col:
+            if st.button("Sign Up", key="nav_signup", type="primary",
+                         use_container_width=True):
+                st.session_state.auth_page = "signup"
+                st.rerun()
+
+    with b_theme_col:
+        icon = _tv()["toggle_icon"]
+        if st.button(icon, key="nav_theme", type="secondary",
+                     use_container_width=True, help="Toggle light / dark mode"):
+            _toggle_theme()
+
+    st.markdown("<hr style='margin:12px 0 24px'>", unsafe_allow_html=True)
+
+
+# ------------------------------------------------------------------ #
+#  LANDING PAGE                                                        #
+# ------------------------------------------------------------------ #
+def _render_landing():
+    _render_nav(show_currency=True)
+    t = _tv()
+
+    # ── Hero: left-aligned two-column ───────────────────────────────── #
+    hero_l, hero_r = st.columns([1.15, 0.85])
+
+    with hero_l:
+        st.markdown(
+            f"""
+            <div class="spendtrail-hero-section" style="padding:52px 0 32px">
+              <div style="font-size:0.68rem;letter-spacing:0.2em;text-transform:uppercase;
+                          color:#7c6aff;font-weight:700;margin-bottom:28px">
+                Personal Finance Software
+              </div>
+              <div class="spendtrail-hero-headline" style="font-size:3.2rem;font-weight:300;
+                          color:{t['t45']};line-height:1.1;letter-spacing:-1px">
+                Track every penny.
+              </div>
+              <div class="spendtrail-hero-headline" style="font-size:3.2rem;font-weight:900;
+                          color:{t['t']};line-height:1.1;letter-spacing:-2px;margin-bottom:32px">
+                MASTER YOUR MONEY.
+              </div>
+              <div style="font-size:0.9rem;color:{t['t35']};
+                          line-height:1.8;max-width:380px">
+                Upload your bank statements. Get automatic categorisation,
+                spending goals, a financial health score, and cash flow —
+                all in one private dashboard.
+              </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        btn_l, btn_r, _ = st.columns([1.5, 1.35, 1])
+        with btn_l:
+            if st.button("Get Started Free", type="primary", use_container_width=True):
+                _goto("signup")
+        with btn_r:
+            if st.button("Log In", type="secondary", use_container_width=True, key="hero_login"):
+                _goto("login")
+
+    with hero_r:
+        st.markdown(
+            f"""
+            <div class="spendtrail-hero-preview" style="padding:52px 0 0;display:flex;justify-content:flex-end">
+              <div style="background:{t['t025']};border:1px solid {t['t07']};
+                          border-radius:18px;padding:28px 28px 24px;width:100%;max-width:300px">
+                <div style="font-size:0.6rem;letter-spacing:0.16em;text-transform:uppercase;
+                            color:{t['t22']};margin-bottom:20px">Sample preview</div>
+                <div style="padding-bottom:18px;border-bottom:1px solid {t['t06']}">
+                  <div style="font-size:0.7rem;color:{t['t30']};margin-bottom:4px">Total Tracked</div>
+                  <div style="font-size:1.7rem;font-weight:800;color:{t['t']};letter-spacing:-1px">₹2,84,750</div>
+                </div>
+                <div style="display:flex;gap:24px;padding:16px 0;border-bottom:1px solid {t['t06']}">
+                  <div>
+                    <div style="font-size:0.62rem;color:{t['t28']};margin-bottom:3px">Savings rate</div>
+                    <div style="font-size:1rem;font-weight:700;color:#7c6aff">18%</div>
+                  </div>
+                  <div>
+                    <div style="font-size:0.62rem;color:{t['t28']};margin-bottom:3px">Active goals</div>
+                    <div style="font-size:1rem;font-weight:700;color:{t['t']}">7</div>
+                  </div>
+                  <div>
+                    <div style="font-size:0.62rem;color:{t['t28']};margin-bottom:3px">Health grade</div>
+                    <div style="font-size:1rem;font-weight:700;color:#7c6aff">B</div>
+                  </div>
+                </div>
+                <div style="padding-top:16px">
+                  <div style="font-size:0.6rem;color:{t['t22']};letter-spacing:0.1em;
+                              text-transform:uppercase;margin-bottom:12px">Top categories</div>
+                  <div style="display:flex;flex-direction:column;gap:9px">
+                    <div style="display:flex;align-items:center;gap:10px">
+                      <span style="font-size:0.72rem;color:{t['t45']};min-width:60px">Food</span>
+                      <div style="flex:1;height:3px;background:{t['t07']};border-radius:2px">
+                        <div style="width:72%;height:100%;background:#7c6aff;border-radius:2px"></div></div>
+                      <span style="font-size:0.68rem;color:{t['t30']}">₹8,240</span>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:10px">
+                      <span style="font-size:0.72rem;color:{t['t45']};min-width:60px">Travel</span>
+                      <div style="flex:1;height:3px;background:{t['t07']};border-radius:2px">
+                        <div style="width:44%;height:100%;background:#7c6aff;border-radius:2px"></div></div>
+                      <span style="font-size:0.68rem;color:{t['t30']}">₹5,190</span>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:10px">
+                      <span style="font-size:0.72rem;color:{t['t45']};min-width:60px">Shopping</span>
+                      <div style="flex:1;height:3px;background:{t['t07']};border-radius:2px">
+                        <div style="width:27%;height:100%;background:#7c6aff;border-radius:2px"></div></div>
+                      <span style="font-size:0.68rem;color:{t['t30']}">₹3,050</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+    # ── Numbered editorial feature list ─────────────────────────────── #
+    st.markdown("<div style='height:52px'></div>", unsafe_allow_html=True)
+
+    features = [
+        ("01", "Bank Statement Import",
+         "Upload PDFs from any bank — Amex, HDFC, Chase, ICICI. "
+         "Every transaction extracted automatically."),
+        ("02", "Auto Expense Categorisation",
+         "Food, Travel, Shopping, Health tagged automatically. No manual tagging needed."),
+        ("03", "Budget Goals & Limits",
+         "Set monthly spending caps per category and savings targets. "
+         "Track progress with live bars."),
+        ("04", "Cash Flow Visualisation",
+         "See exactly where your money flows — from income through every category — "
+         "in one Sankey diagram."),
+        ("05", "Financial Health Score",
+         "A live score combining savings rate, goal adherence and spend trend. "
+         "Your finances at a glance."),
+        ("06", "Smart Spending Insights",
+         "Detect recurring charges, get alerted on spending spikes, "
+         "and simulate cuts with the What-If Simulator."),
+    ]
+
+    rows_html = ""
+    for i, (num, name, desc) in enumerate(features):
+        border_bottom = f"border-bottom:1px solid {t['t055']};" if i < len(features) - 1 else ""
+        rows_html += (
+            f"<div style='display:flex;align-items:baseline;gap:12px 32px;"
+            f"flex-wrap:wrap;padding:20px 0;{border_bottom}'>"
+            f"<span style='font-size:0.68rem;font-weight:700;color:#7c6aff;"
+            f"flex-shrink:0;width:22px;letter-spacing:0.06em'>{num}</span>"
+            f"<span class='spendtrail-feature-name' style='font-size:0.97rem;font-weight:700;"
+            f"color:{t['t']};min-width:210px;letter-spacing:-0.02em'>{name}</span>"
+            f"<span class='spendtrail-feature-desc' style='font-size:0.85rem;"
+            f"color:{t['t35']};line-height:1.65'>{desc}</span>"
+            f"</div>"
+        )
+
+    st.markdown(
+        f"<div style='border-top:1px solid {t['t055']}'>{rows_html}</div>",
+        unsafe_allow_html=True,
+    )
+
+    st.markdown(
+        f"<p style='color:{t['t12']};font-size:0.74rem;"
+        f"margin-top:36px;letter-spacing:0.04em'>"
+        "All data processed locally on your machine. Nothing is shared.</p>",
+        unsafe_allow_html=True,
+    )
+
+
+# ------------------------------------------------------------------ #
+#  LOGIN PAGE  (tabs: OTP | Password)                                 #
+# ------------------------------------------------------------------ #
+def _auth_left_html() -> str:
+    t = _tv()
+    return f"""
+<div class="spendtrail-auth-editorial" style="padding:80px 32px 40px 0">
+  <div style="font-size:0.65rem;letter-spacing:0.2em;text-transform:uppercase;
+              color:#7c6aff;font-weight:700;margin-bottom:28px">SpendTrail</div>
+  <div style="font-size:2.5rem;font-weight:300;color:{t['t40']};
+              line-height:1.15;letter-spacing:-0.5px">Your money,</div>
+  <div style="font-size:2.5rem;font-weight:900;color:{t['t']};
+              line-height:1.15;letter-spacing:-1.5px;margin-bottom:44px">finally clear.</div>
+  <div style="font-size:0.78rem;color:{t['t18']};line-height:1.85;
+              max-width:230px">
+    All data stays on your machine.<br>Nothing is ever shared.
+  </div>
+</div>
+"""
+
+
+def _render_login():
+    _render_nav(show_auth_buttons=False)
+
+    left_col, _, right_col = st.columns([1.4, 0.3, 2.3])
+
+    with left_col:
+        st.markdown(_auth_left_html(), unsafe_allow_html=True)
+
+    with right_col:
+        st.markdown("<div style='height:40px'></div>", unsafe_allow_html=True)
+        _card_header("Welcome back 👋")
+
+        # ── Google OAuth ─────────────────────────────────────────── #
+        _render_google_btn()
+        _divider_text("— or sign in with email —")
+
+        tab_otp, tab_pw = st.tabs(["  🔑  OTP Login  ", "  🔒  Password Login  "])
+
+        # ── Tab 1: OTP ───────────────────────────────────────────── #
+        with tab_otp:
+            identifier = st.text_input(
+                "Email or Mobile Number",
+                placeholder="Email or mobile number",
+                key="login_otp_id",
+            )
+            st.markdown("<div style='height:6px'></div>", unsafe_allow_html=True)
+            if st.button("Send OTP →", type="primary", use_container_width=True,
+                         key="btn_send_otp"):
+                if not identifier.strip():
+                    st.error("Please enter your email address.")
+                elif "@" not in identifier:
+                    st.error("Please enter a valid email address (OTP login requires email).")
+                else:
+                    user = find_user(identifier)
+                    if not user:
+                        st.error("No account found with that email. Please sign up first.")
+                    else:
+                        result = send_otp_email(user["email"])
+                        if result["success"]:
+                            st.session_state.otp_user = user
+                            _goto("otp")
+                        else:
+                            st.error(f"Could not send OTP: {result['message']}")
+
+        # ── Tab 2: Password ──────────────────────────────────────── #
+        with tab_pw:
+            pw_id   = st.text_input("Email or Mobile", placeholder="Email or mobile number",
+                                    key="login_pw_id")
+            pw_pass = st.text_input("Password", type="password",
+                                    placeholder="••••••••", key="login_pw_pass")
+            st.markdown("<div style='height:6px'></div>", unsafe_allow_html=True)
+            if st.button("Sign In →", type="primary", use_container_width=True,
+                         key="btn_pw_login"):
+                if not pw_id.strip() or not pw_pass.strip():
+                    st.error("Please fill in all fields.")
+                else:
+                    res = verify_password_login(pw_id, pw_pass)
+                    if res["success"]:
+                        from dashboard.sessions import create_session as _create_session
+                        _tok = _create_session(res["user"], res["token"])
+                        st.session_state.logged_in = True
+                        st.session_state.user = res["user"]
+                        st.session_state._session_token = _tok
+                        st.session_state._pending_token = _tok
+                        st.rerun()
+                    else:
+                        st.error(res["message"])
+
+            st.markdown("<div style='height:4px'></div>", unsafe_allow_html=True)
+            if st.button("Forgot password?", type="secondary",
+                         use_container_width=True, key="btn_forgot_pw"):
+                _goto("forgot")
+
+        _divider_text("New to SpendTrail?")
+        if st.button("Create an account →", type="secondary", use_container_width=True,
+                     key="login_goto_signup"):
+            _goto("signup")
+
+        st.markdown("<div style='height:16px'></div>", unsafe_allow_html=True)
+        if st.button("← Back to home", type="secondary", key="login_back",
+                     use_container_width=True):
+            _goto("landing")
+
+
+# ------------------------------------------------------------------ #
+#  OTP VERIFICATION PAGE                                               #
+# ------------------------------------------------------------------ #
+def _render_otp():
+    _render_nav(show_auth_buttons=False)
+    t = _tv()
+
+    user      = st.session_state.otp_user or {}
+    email_raw = user.get("email", "your email")
+    parts     = email_raw.split("@")
+    masked    = (parts[0][:2] + "***@" + parts[1]) if len(parts) == 2 else "***"
+
+    left_col, _, right_col = st.columns([1.4, 0.3, 2.3])
+
+    with left_col:
+        st.markdown(_auth_left_html(), unsafe_allow_html=True)
+
+    with right_col:
+        st.markdown("<div style='height:40px'></div>", unsafe_allow_html=True)
+        _card_header("Check your inbox 📬", f"A 6-digit code was sent to {masked}")
+
+        st.markdown(
+            f"<p style='font-size:0.78rem;color:{t['t35']};margin:0 0 14px'>"
+            "Code delivered by Supabase — expires in 1 hour.</p>",
+            unsafe_allow_html=True,
+        )
+
+        otp_input = st.text_input(
+            "Enter 6-digit OTP",
+            placeholder="· · · · · ·",
+            max_chars=6,
+            key="otp_field",
+        )
+
+        st.markdown("<div style='height:4px'></div>", unsafe_allow_html=True)
+        is_reset = st.session_state.get("_password_reset_mode", False)
+        btn_label = "Verify & Continue" if is_reset else "Verify & Sign In"
+        if st.button(btn_label, type="primary", use_container_width=True,
+                     key="btn_verify"):
+            if not otp_input.strip():
+                st.error("Please enter the OTP.")
+            elif len(otp_input.strip()) != 6 or not otp_input.strip().isdigit():
+                st.error("OTP must be 6 digits.")
+            else:
+                result = verify_otp_code(email_raw, otp_input.strip())
+                if result["success"]:
+                    if is_reset:
+                        # OTP was for password reset — route to set-new-password
+                        # screen. Do NOT create a SpendTrail session; the Supabase
+                        # session is already active inside supabase-py for update_password().
+                        st.session_state.reset_email           = result["user"]["email"]
+                        st.session_state._password_reset_mode  = False
+                        st.session_state.otp_user              = None
+                        _goto("reset")
+                    else:
+                        from dashboard.sessions import create_session as _create_session
+                        _tok = _create_session(result["user"], result["token"])
+                        st.session_state.logged_in          = True
+                        st.session_state.user               = result["user"]
+                        st.session_state._session_token     = _tok
+                        st.session_state._pending_token     = _tok
+                        st.session_state.auth_page          = "landing"
+                        st.session_state.otp_user           = None
+                        st.rerun()
+                else:
+                    st.error(result["message"])
+
+        _divider_text("Didn't receive it?")
+        r_col, b_col = st.columns(2)
+        with r_col:
+            if st.button("Resend code", type="secondary", use_container_width=True,
+                         key="btn_resend"):
+                resend_fn = send_password_reset_email if is_reset else send_otp_email
+                result = resend_fn(email_raw)
+                if result["success"]:
+                    st.success("New code sent — check your inbox.")
+                else:
+                    st.error(f"Could not resend: {result['message']}")
+        with b_col:
+            if st.button("← Back to login", type="secondary", use_container_width=True,
+                         key="btn_chg"):
+                st.session_state._password_reset_mode = False
+                _goto("login")
+
+
+# ------------------------------------------------------------------ #
+#  SIGNUP PAGE  (tabs: OTP | Classic password)                        #
+# ------------------------------------------------------------------ #
+def _render_signup():
+    _render_nav(show_auth_buttons=False)
+    t = _tv()
+
+    left_col, _, right_col = st.columns([1.4, 0.3, 2.3])
+
+    with left_col:
+        st.markdown(_auth_left_html(), unsafe_allow_html=True)
+
+    with right_col:
+        st.markdown("<div style='height:40px'></div>", unsafe_allow_html=True)
+        if st.session_state.signup_success:
+            st.markdown(
+                f"""
+                <div style="text-align:center;padding:16px 0">
+                  <div style="font-size:2.8rem;margin-bottom:14px">🎉</div>
+                  <div style="font-size:1.45rem;font-weight:800;color:{t['t']};margin-bottom:8px">
+                    Account created!
+                  </div>
+                  <div style="color:{t['t45']};font-size:0.93rem">
+                    Head to login to get your OTP or sign in with your password.
+                  </div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            st.markdown("<div style='height:16px'></div>", unsafe_allow_html=True)
+            if st.button("Go to Login →", type="primary", use_container_width=True,
+                         key="su_goto_login"):
+                st.session_state.signup_success = False
+                _goto("login")
+        else:
+            _card_header("Create your account", "Takes under a minute")
+
+            # ── Google OAuth ─────────────────────────────────────── #
+            _render_google_btn()
+            _divider_text("— or create account with email —")
+
+            tab_otp, tab_classic = st.tabs(
+                ["  📱  OTP Signup  ", "  🔒  Classic Signup  "]
+            )
+
+            # ── Tab 1: OTP Signup ─────────────────────────────────── #
+            with tab_otp:
+                fn_c, ln_c = st.columns(2)
+                with fn_c:
+                    su_fn  = st.text_input("First Name", placeholder="First name",  key="otp_fn")
+                with ln_c:
+                    su_ln  = st.text_input("Last Name",  placeholder="Last name", key="otp_ln")
+
+                su_mobile = _phone_input("Mobile Number", "otp_su")
+                su_email  = st.text_input("Email Address", placeholder="Email address",
+                                          key="otp_email")
+                su_curr   = st.selectbox("Currency", CURRENCY_LABELS,
+                                         index=0, key="otp_curr")
+
+                st.markdown("<div style='height:4px'></div>", unsafe_allow_html=True)
+                if st.button("Create Account →", type="primary", use_container_width=True,
+                             key="btn_otp_su"):
+                    errs = []
+                    if not su_fn.strip():    errs.append("First name is required.")
+                    if not su_ln.strip():    errs.append("Last name is required.")
+                    if not su_mobile:        errs.append("Mobile number is required.")
+                    if not su_email.strip(): errs.append("Email address is required.")
+                    if "@" not in su_email:  errs.append("Please enter a valid email address.")
+                    for e in errs:
+                        st.error(e)
+                    if not errs:
+                        currency_code = CURRENCIES[su_curr][0]
+                        res = register_user(su_fn, su_ln, su_email, su_mobile,
+                                            currency=currency_code)
+                        if res["success"]:
+                            st.session_state.signup_success = True
+                            st.rerun()
+                        else:
+                            st.error(res["message"])
+
+            # ── Tab 2: Classic / Password Signup ─────────────────── #
+            with tab_classic:
+                fn_c2, ln_c2 = st.columns(2)
+                with fn_c2:
+                    cl_fn  = st.text_input("First Name", placeholder="First name", key="cl_fn")
+                with ln_c2:
+                    cl_ln  = st.text_input("Last Name",  placeholder="Last name",  key="cl_ln")
+
+                cl_email  = st.text_input("Email Address", placeholder="Email address",
+                                          key="cl_email")
+                cl_mobile = _phone_input("Mobile (optional — enables OTP login later)",
+                                         "cl_su")
+                cl_curr   = st.selectbox("Currency", CURRENCY_LABELS,
+                                         index=0, key="cl_curr")
+                cl_pass   = st.text_input("Password", type="password",
+                                          placeholder="Min. 8 characters", key="cl_pass")
+                cl_conf   = st.text_input("Confirm Password", type="password",
+                                          placeholder="Repeat password", key="cl_conf")
+
+                st.markdown("<div style='height:4px'></div>", unsafe_allow_html=True)
+                if st.button("Create Account →", type="primary", use_container_width=True,
+                             key="btn_cl_su"):
+                    errs = []
+                    if not cl_fn.strip():    errs.append("First name is required.")
+                    if not cl_ln.strip():    errs.append("Last name is required.")
+                    if not cl_email.strip(): errs.append("Email address is required.")
+                    if "@" not in cl_email:  errs.append("Please enter a valid email address.")
+                    if not cl_pass:          errs.append("Password is required.")
+                    elif len(cl_pass) < 8:   errs.append("Password must be at least 8 characters.")
+                    if cl_pass != cl_conf:   errs.append("Passwords do not match.")
+                    for e in errs:
+                        st.error(e)
+                    if not errs:
+                        currency_code = CURRENCIES[cl_curr][0]
+                        res = register_user(cl_fn, cl_ln, cl_email,
+                                            mobile=cl_mobile, password=cl_pass,
+                                            currency=currency_code)
+                        if res["success"]:
+                            st.session_state.signup_success = True
+                            st.rerun()
+                        else:
+                            st.error(res["message"])
+
+            _divider_text("Already have an account?")
+            if st.button("Log in instead →", type="secondary", use_container_width=True,
+                         key="su_goto_login2"):
+                _goto("login")
+
+        st.markdown("<div style='height:16px'></div>", unsafe_allow_html=True)
+        if st.button("← Back to home", type="secondary", key="su_back",
+                     use_container_width=True):
+            st.session_state.signup_success = False
+            _goto("landing")
+
+
+# ------------------------------------------------------------------ #
+#  FORGOT PASSWORD — request reset link                                #
+# ------------------------------------------------------------------ #
+def _render_forgot():
+    _render_nav(show_auth_buttons=False)
+    left_col, _, right_col = st.columns([1.4, 0.3, 2.3])
+
+    with left_col:
+        st.markdown(_auth_left_html(), unsafe_allow_html=True)
+
+    with right_col:
+        st.markdown("<div style='height:40px'></div>", unsafe_allow_html=True)
+        _card_header("Reset your password",
+                     "We'll email you a 6-digit code to verify it's you.")
+
+        email = st.text_input("Email", placeholder="you@example.com",
+                              key="forgot_email")
+        st.markdown("<div style='height:6px'></div>", unsafe_allow_html=True)
+
+        if st.button("Send code →", type="primary",
+                     use_container_width=True, key="btn_send_reset"):
+            if not email.strip() or "@" not in email:
+                st.error("Please enter a valid email address.")
+            else:
+                user = find_user(email)
+                if not user:
+                    st.error("No account found with that email.")
+                else:
+                    res = send_password_reset_email(email)
+                    if res["success"]:
+                        st.session_state.otp_user            = user
+                        st.session_state._password_reset_mode = True
+                        _goto("otp")
+                    else:
+                        st.error(res["message"])
+
+        st.markdown("<div style='height:16px'></div>", unsafe_allow_html=True)
+        if st.button("← Back to login", type="secondary",
+                     use_container_width=True, key="forgot_back"):
+            _goto("login")
+
+
+# ------------------------------------------------------------------ #
+#  SET NEW PASSWORD — landed via ?reset=1&code=... recovery link      #
+# ------------------------------------------------------------------ #
+def _render_reset():
+    _render_nav(show_auth_buttons=False)
+    left_col, _, right_col = st.columns([1.4, 0.3, 2.3])
+
+    with left_col:
+        st.markdown(_auth_left_html(), unsafe_allow_html=True)
+
+    with right_col:
+        st.markdown("<div style='height:40px'></div>", unsafe_allow_html=True)
+        email = st.session_state.get("reset_email", "")
+        subtitle = f"Updating password for {email}" if email else \
+                   "Choose a new password for your account."
+        _card_header("Set a new password", subtitle)
+
+        new_pw     = st.text_input("New password", type="password",
+                                   placeholder="At least 8 characters",
+                                   key="reset_pw_new")
+        confirm_pw = st.text_input("Confirm new password", type="password",
+                                   placeholder="Repeat password",
+                                   key="reset_pw_confirm")
+        st.markdown("<div style='height:6px'></div>", unsafe_allow_html=True)
+
+        if st.button("Update password →", type="primary",
+                     use_container_width=True, key="btn_update_pw"):
+            if len(new_pw) < 8:
+                st.error("Password must be at least 8 characters.")
+            elif new_pw != confirm_pw:
+                st.error("Passwords do not match.")
+            else:
+                res = update_password(new_pw)
+                if res["success"]:
+                    st.success(res["message"])
+                    st.session_state.reset_email = ""
+                    st.session_state.auth_page   = "login"
+                    st.rerun()
+                else:
+                    st.error(res["message"])
+
+        st.markdown("<div style='height:16px'></div>", unsafe_allow_html=True)
+        if st.button("← Back to login", type="secondary",
+                     use_container_width=True, key="reset_back"):
+            st.session_state.reset_email = ""
+            _goto("login")
+
+
+# ------------------------------------------------------------------ #
+#  ENTRY POINT                                                         #
+# ------------------------------------------------------------------ #
+def show_home():
+    """Render the appropriate auth screen based on session state."""
+    _init_state()
+    st.markdown(_home_css(), unsafe_allow_html=True)
+
+    # ── OAuth / recovery callback: Supabase redirects here with ?code=
+    # (Google sign-in) or ?reset=1&code= (password recovery). Must run
+    # before page routing — reruns on success.
+    if _check_oauth_callback():
+        return
+
+    page = st.session_state.auth_page
+    if   page == "login":   _render_login()
+    elif page == "signup":  _render_signup()
+    elif page == "otp":     _render_otp()
+    elif page == "forgot":  _render_forgot()
+    elif page == "reset":   _render_reset()
+    else:                   _render_landing()
+
+
+# ────────────────────────────────────────────────────────────────────── #
+#  KNOW MORE — user-facing tab guide, shared by home + analytics       #
+# ────────────────────────────────────────────────────────────────────── #
+KNOW_MORE_TABS = [
+    {
+        "icon":   "📊",
+        "name":   "Overview",
+        "accent": "#7c6aff",
+        "what":   "Headline numbers, spend breakdown by category, monthly "
+                  "trend, and your top merchants. The fastest at-a-glance read.",
+        "when":   "You want a 10-second snapshot of where the money went.",
+    },
+    {
+        "icon":   "💰",
+        "name":   "Income vs Expenditure",
+        "accent": "#00d68f",
+        "what":   "Side-by-side view of money coming in (salary, transfers, "
+                  "Zelle in, refunds) and money going out. Shows your net "
+                  "savings and savings rate.",
+        "when":   "You want to answer: \"Am I saving or losing each month?\"",
+    },
+    {
+        "icon":   "🎯",
+        "name":   "Budget vs Actual",
+        "accent": "#ff4d6d",
+        "what":   "Per-category target vs what you actually spent. Red bars "
+                  "highlight categories where you went over budget.",
+        "when":   "You've set monthly budgets and want to see how you're "
+                  "tracking against them.",
+    },
+    {
+        "icon":   "📐",
+        "name":   "50/30/20",
+        "accent": "#ffb000",
+        "what":   "Classic budgeting rule: 50% Needs, 30% Wants, 20% Savings. "
+                  "Maps each category into one of the three buckets so you "
+                  "can see if your split is healthy.",
+        "when":   "You want a quick gut-check on overall financial discipline.",
+    },
+    {
+        "icon":   "💧",
+        "name":   "Cash Flow",
+        "accent": "#00d4ff",
+        "what":   "A flow diagram tracing money from each income source "
+                  "to each spending category. Visualises the entire path "
+                  "your money takes in a month.",
+        "when":   "You want to see the journey of your money, not just totals.",
+    },
+    {
+        "icon":   "🔁",
+        "name":   "Subscriptions",
+        "accent": "#9b8aff",
+        "what":   "Automatically detects merchants who charge you every "
+                  "month with similar amounts (Netflix, Spotify, gym, "
+                  "rent, etc.). Shows monthly and annual cost.",
+        "when":   "You want to spot recurring charges you forgot about "
+                  "or find cancellation candidates to save money.",
+    },
+    {
+        "icon":   "🔍",
+        "name":   "Transactions",
+        "accent": "#a0a0a0",
+        "what":   "Full searchable list of every individual transaction "
+                  "from every uploaded statement. Filter by merchant, "
+                  "date, amount, or category.",
+        "when":   "You're hunting for a specific charge or auditing your "
+                  "spending history.",
+    },
+]
+
+
+def render_know_more_expander(expanded: bool = False, key_suffix: str = "") -> None:
+    """Render the \"Know More\" expander explaining each analytics tab.
+
+    User-facing only — describes what each tab shows and when to use it.
+    No file paths, no implementation details. Safe to render in any
+    Streamlit sidebar (home or analytics).
+    """
+    t = _tv()
+    with st.expander("❓ Know More — what each tab does", expanded=expanded):
+        for tab in KNOW_MORE_TABS:
+            st.markdown(
+                f"""
+                <div style="border-left:3px solid {tab['accent']};
+                            background:{t['t03']};border-radius:0 8px 8px 0;
+                            padding:10px 12px;margin-bottom:8px">
+                  <div style="font-size:0.84rem;font-weight:700;color:{t['t']};
+                              margin-bottom:6px">
+                    {tab['icon']} {tab['name']}
+                  </div>
+                  <div style="font-size:0.74rem;color:{t['lp2']};
+                              line-height:1.45;margin-bottom:4px">
+                    <strong style="color:{tab['accent']}">What:</strong> {tab['what']}
+                  </div>
+                  <div style="font-size:0.74rem;color:{t['lp2']};
+                              line-height:1.45">
+                    <strong style="color:{tab['accent']}">When:</strong> {tab['when']}
+                  </div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+        st.caption(
+            "💡 The Period selector at the top of the analytics page filters "
+            "every tab. Each tab also has its own \"Override period\" picker."
+        )

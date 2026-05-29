@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SpendTrail · Azure Board</title>
+  <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: #0d1117; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="text/babel">
+    const { useState } = React;
+
+    const EPICS = [
+      { id: "E1", label: "Foundation", color: "#ef4444" },
+      { id: "E2", label: "Security & Compliance", color: "#f97316" },
+      { id: "E3", label: "Missing Features", color: "#3b82f6" },
+      { id: "E4", label: "Infrastructure", color: "#8b5cf6" },
+      { id: "E5", label: "LLM Integration", color: "#10b981" },
+      { id: "E6", label: "Monetization", color: "#f59e0b" },
+    ];
+
+    const SPRINTS = ["Sprint 1", "Sprint 2", "Sprint 3", "Sprint 4", "Backlog"];
+
+    const ALL_TASKS = [
+      { id: "T001", epic: "E1", title: "Migrate from CSV/JSON to PostgreSQL", type: "Feature", priority: "Critical", sprint: "Sprint 1", points: 13, status: "To Do", tags: ["DB", "Backend"] },
+      { id: "T002", epic: "E1", title: "Design DB schema: users, transactions, budgets, goals", type: "Task", priority: "Critical", sprint: "Sprint 1", points: 8, status: "To Do", tags: ["DB"] },
+      { id: "T003", epic: "E1", title: "Replace custom auth with Supabase Auth", type: "Feature", priority: "Critical", sprint: "Sprint 1", points: 8, status: "To Do", tags: ["Auth"] },
+      { id: "T004", epic: "E1", title: "Add OAuth login (Google)", type: "Task", priority: "High", sprint: "Sprint 1", points: 5, status: "To Do", tags: ["Auth"] },
+      { id: "T005", epic: "E1", title: "Build FastAPI layer wrapping pipeline logic", type: "Feature", priority: "Critical", sprint: "Sprint 2", points: 13, status: "To Do", tags: ["API"] },
+      { id: "T006", epic: "E1", title: "Expose pipeline endpoints: /ingest, /gold, /budget", type: "Task", priority: "High", sprint: "Sprint 2", points: 8, status: "To Do", tags: ["API"] },
+      { id: "T007", epic: "E1", title: "Migrate Streamlit to React frontend", type: "Feature", priority: "High", sprint: "Sprint 2", points: 21, status: "To Do", tags: ["Frontend"] },
+      { id: "T008", epic: "E1", title: "Add password reset flow", type: "Task", priority: "High", sprint: "Sprint 1", points: 3, status: "To Do", tags: ["Auth"] },
+      { id: "T009", epic: "E2", title: "Enable HTTPS with SSL (Let's Encrypt)", type: "Task", priority: "Critical", sprint: "Sprint 2", points: 3, status: "To Do", tags: ["Security"] },
+      { id: "T010", epic: "E2", title: "Audit PII masking — ensure airtight before public launch", type: "Task", priority: "Critical", sprint: "Sprint 1", points: 5, status: "To Do", tags: ["Security", "PII"] },
+      { id: "T011", epic: "E2", title: "Add GDPR compliance — data deletion on request", type: "Feature", priority: "High", sprint: "Sprint 3", points: 5, status: "To Do", tags: ["Compliance"] },
+      { id: "T012", epic: "E2", title: "Add privacy policy & consent screens", type: "Task", priority: "High", sprint: "Sprint 3", points: 3, status: "To Do", tags: ["Compliance"] },
+      { id: "T013", epic: "E2", title: "Basic penetration testing — auth bypass, SQL injection", type: "Task", priority: "High", sprint: "Sprint 3", points: 5, status: "To Do", tags: ["Security"] },
+      { id: "T014", epic: "E2", title: "Encrypt data at rest in PostgreSQL", type: "Task", priority: "High", sprint: "Sprint 2", points: 3, status: "To Do", tags: ["Security", "DB"] },
+      { id: "T015", epic: "E3", title: "Account balance tracking per user", type: "Feature", priority: "Critical", sprint: "Sprint 2", points: 8, status: "To Do", tags: ["Feature"] },
+      { id: "T016", epic: "E3", title: "Budget overspend alerts & notifications", type: "Feature", priority: "High", sprint: "Sprint 2", points: 5, status: "To Do", tags: ["Feature", "Alerts"] },
+      { id: "T017", epic: "E3", title: "Debt & EMI tracking module", type: "Feature", priority: "High", sprint: "Sprint 3", points: 8, status: "To Do", tags: ["Feature"] },
+      { id: "T018", epic: "E3", title: "Month-end spend forecasting", type: "Feature", priority: "High", sprint: "Sprint 3", points: 8, status: "To Do", tags: ["Feature", "Analytics"] },
+      { id: "T019", epic: "E3", title: "Subscription / bill manager UI", type: "Feature", priority: "Medium", sprint: "Sprint 3", points: 5, status: "To Do", tags: ["Feature"] },
+      { id: "T020", epic: "E3", title: "Export transactions & summaries to PDF/Excel", type: "Feature", priority: "Medium", sprint: "Sprint 3", points: 5, status: "To Do", tags: ["Feature"] },
+      { id: "T021", epic: "E3", title: "Tax-deductible expense tagging & year-end report", type: "Feature", priority: "Medium", sprint: "Sprint 4", points: 5, status: "To Do", tags: ["Feature"] },
+      { id: "T022", epic: "E3", title: "Net worth snapshot (assets vs liabilities)", type: "Feature", priority: "Medium", sprint: "Sprint 4", points: 5, status: "To Do", tags: ["Feature"] },
+      { id: "T023", epic: "E3", title: "Mobile-responsive UI", type: "Task", priority: "High", sprint: "Sprint 2", points: 8, status: "To Do", tags: ["Frontend"] },
+      { id: "T024", epic: "E4", title: "Containerize app with Docker", type: "Task", priority: "High", sprint: "Sprint 3", points: 5, status: "To Do", tags: ["DevOps"] },
+      { id: "T025", epic: "E4", title: "Deploy on Azure App Service / GCP Cloud Run", type: "Task", priority: "High", sprint: "Sprint 3", points: 8, status: "To Do", tags: ["DevOps"] },
+      { id: "T026", epic: "E4", title: "Setup CI/CD with GitHub Actions", type: "Task", priority: "High", sprint: "Sprint 3", points: 5, status: "To Do", tags: ["DevOps"] },
+      { id: "T027", epic: "E4", title: "Add structured logging across pipeline modules", type: "Task", priority: "High", sprint: "Sprint 2", points: 3, status: "To Do", tags: ["Observability"] },
+      { id: "T028", epic: "E4", title: "Integrate Sentry for error tracking", type: "Task", priority: "High", sprint: "Sprint 2", points: 2, status: "To Do", tags: ["Observability"] },
+      { id: "T029", epic: "E4", title: "Add pipeline fault tolerance & retry logic", type: "Task", priority: "High", sprint: "Sprint 2", points: 5, status: "To Do", tags: ["Backend"] },
+      { id: "T030", epic: "E4", title: "Cache Gold data in Redis for multi-user perf", type: "Task", priority: "Medium", sprint: "Sprint 3", points: 5, status: "To Do", tags: ["Performance"] },
+      { id: "T031", epic: "E4", title: "Write pytest unit tests for pipeline logic", type: "Task", priority: "High", sprint: "Sprint 2", points: 8, status: "To Do", tags: ["Testing"] },
+      { id: "T032", epic: "E5", title: "Integrate Claude API (anthropic SDK)", type: "Feature", priority: "High", sprint: "Sprint 3", points: 3, status: "To Do", tags: ["LLM"] },
+      { id: "T033", epic: "E5", title: "Build llm_analyst.py — context builder from Gold layer", type: "Task", priority: "High", sprint: "Sprint 3", points: 5, status: "To Do", tags: ["LLM", "Backend"] },
+      { id: "T034", epic: "E5", title: "Add Ask AI chat tab to dashboard", type: "Task", priority: "High", sprint: "Sprint 3", points: 5, status: "To Do", tags: ["LLM", "Frontend"] },
+      { id: "T035", epic: "E5", title: "Implement RAG with pgvector for large datasets", type: "Feature", priority: "Medium", sprint: "Sprint 4", points: 13, status: "To Do", tags: ["LLM", "DB"] },
+      { id: "T036", epic: "E5", title: "Add token cost controls & usage tracking per user", type: "Task", priority: "Medium", sprint: "Sprint 4", points: 5, status: "To Do", tags: ["LLM"] },
+      { id: "T037", epic: "E6", title: "Define freemium pricing model & feature tiers", type: "Task", priority: "Medium", sprint: "Sprint 4", points: 3, status: "To Do", tags: ["Business"] },
+      { id: "T038", epic: "E6", title: "Integrate Stripe for subscription payments", type: "Feature", priority: "Medium", sprint: "Sprint 4", points: 8, status: "To Do", tags: ["Payments"] },
+      { id: "T039", epic: "E6", title: "Build marketing landing page", type: "Task", priority: "Medium", sprint: "Sprint 4", points: 5, status: "To Do", tags: ["Frontend"] },
+      { id: "T040", epic: "E6", title: "Submit to Product Hunt / AppSumo", type: "Task", priority: "Low", sprint: "Backlog", points: 2, status: "To Do", tags: ["Launch"] },
+    ];
+
+    const PRIORITY_CONFIG = {
+      Critical: { color: "#ef4444", dot: "🔴" },
+      High:     { color: "#f97316", dot: "🟠" },
+      Medium:   { color: "#3b82f6", dot: "🔵" },
+      Low:      { color: "#6b7280", dot: "⚪" },
+    };
+
+    const TYPE_CONFIG = {
+      Feature: { color: "#8b5cf6", icon: "◈" },
+      Task:    { color: "#0ea5e9", icon: "☐" },
+    };
+
+    function TaskCard({ task, epicMap, isDone, onToggleDone }) {
+      const epic = epicMap[task.epic];
+      const pc = PRIORITY_CONFIG[task.priority];
+      const tc = TYPE_CONFIG[task.type];
+      return (
+        <div className="task-card" style={{ opacity: isDone ? 0.45 : 1, position: "relative" }}>
+          {/* Done checkmark button */}
+          <button
+            onClick={() => onToggleDone(task.id)}
+            title={isDone ? "Mark as To Do" : "Mark as Done"}
+            style={{
+              position: "absolute", top: 8, right: 8,
+              width: 20, height: 20, borderRadius: "50%",
+              border: isDone ? "2px solid #238636" : "2px solid #30363d",
+              background: isDone ? "#238636" : "transparent",
+              cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center",
+              fontSize: 11, color: isDone ? "#fff" : "#484f58",
+              transition: "all 0.15s", flexShrink: 0,
+              lineHeight: 1,
+            }}
+          >✓</button>
+
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 6, paddingRight: 26 }}>
+            <span style={{ color: isDone ? "#484f58" : "#58a6ff", fontSize: 10, textDecoration: isDone ? "line-through" : "none" }}>{task.id}</span>
+            <span style={{ color: isDone ? "#484f58" : tc.color, fontSize: 10 }}>{tc.icon} {task.type}</span>
+          </div>
+          <div style={{
+            fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 12,
+            color: isDone ? "#484f58" : "#e6edf3",
+            lineHeight: 1.4, marginBottom: 8,
+            textDecoration: isDone ? "line-through" : "none",
+          }}>{task.title}</div>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 4 }}>
+            <span style={{ background: epic.color + (isDone ? "11" : "22"), color: isDone ? "#484f58" : epic.color, padding: "1px 7px", borderRadius: 10, fontSize: 10 }}>{epic.label}</span>
+            <span style={{ color: isDone ? "#484f58" : pc.color, fontSize: 10, fontWeight: 600 }}>{isDone ? "✅ Done" : `${pc.dot} ${task.priority}`}</span>
+          </div>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 8 }}>
+            <div>{task.tags.slice(0, 2).map(tag => <span key={tag} className="tag" style={{ opacity: isDone ? 0.5 : 1 }}>{tag}</span>)}</div>
+            <span style={{ background: isDone ? "#21262d" : "#7c6aff22", color: isDone ? "#484f58" : "#7c6aff", padding: "1px 8px", borderRadius: 10, fontSize: 10, fontWeight: 600 }}>{task.points}pt</span>
+          </div>
+        </div>
+      );
+    }
+
+    function SpendTrailBoard() {
+      const [view, setView] = useState("board");
+      const [filterEpic, setFilterEpic] = useState("All");
+      const [filterSprint, setFilterSprint] = useState("All");
+      const [filterPriority, setFilterPriority] = useState("All");
+      const [expandedEpics, setExpandedEpics] = useState({});
+      const [search, setSearch] = useState("");
+      const [doneIds, setDoneIds] = useState(new Set());
+      const [showDone, setShowDone] = useState(false);
+
+      const toggleDone = (id) => {
+        setDoneIds(prev => {
+          const next = new Set(prev);
+          next.has(id) ? next.delete(id) : next.add(id);
+          return next;
+        });
+      };
+
+      const epicMap = Object.fromEntries(EPICS.map(e => [e.id, e]));
+      const toggleEpic = (id) => setExpandedEpics(prev => ({ ...prev, [id]: !prev[id] }));
+
+      const filtered = ALL_TASKS.filter(t => {
+        if (!showDone && doneIds.has(t.id)) return false;
+        if (filterEpic !== "All" && t.epic !== filterEpic) return false;
+        if (filterSprint !== "All" && t.sprint !== filterSprint) return false;
+        if (filterPriority !== "All" && t.priority !== filterPriority) return false;
+        if (search && !t.title.toLowerCase().includes(search.toLowerCase()) && !t.id.toLowerCase().includes(search.toLowerCase())) return false;
+        return true;
+      });
+
+      const doneCount = doneIds.size;
+      const totalPoints = filtered.reduce((a, t) => a + t.points, 0);
+      const donePoints = ALL_TASKS.filter(t => doneIds.has(t.id)).reduce((a, t) => a + t.points, 0);
+
+      return (
+        <div style={{ fontFamily: "'IBM Plex Mono', monospace", background: "#0d1117", minHeight: "100vh", color: "#e6edf3" }}>
+          <style>{`
+            @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap');
+            * { box-sizing: border-box; }
+            ::-webkit-scrollbar { width: 6px; height: 6px; }
+            ::-webkit-scrollbar-track { background: #161b22; }
+            ::-webkit-scrollbar-thumb { background: #30363d; border-radius: 3px; }
+            .tab-btn { background: none; border: none; cursor: pointer; padding: 8px 16px; font-family: 'IBM Plex Mono', monospace; font-size: 13px; color: #8b949e; border-bottom: 2px solid transparent; transition: all 0.15s; }
+            .tab-btn:hover { color: #e6edf3; }
+            .tab-btn.active { color: #58a6ff; border-bottom-color: #58a6ff; }
+            .filter-select { background: #161b22; border: 1px solid #30363d; color: #e6edf3; padding: 5px 10px; border-radius: 6px; font-family: 'IBM Plex Mono', monospace; font-size: 12px; cursor: pointer; }
+            .filter-select:focus { outline: none; border-color: #58a6ff; }
+            .task-card { background: #161b22; border: 1px solid #21262d; border-radius: 8px; padding: 12px; margin-bottom: 8px; transition: border-color 0.15s, transform 0.1s; }
+            .task-card:hover { border-color: #58a6ff44; transform: translateY(-1px); }
+            .sprint-col { background: #0d1117; border: 1px solid #21262d; border-radius: 10px; padding: 12px; min-width: 260px; flex: 1; }
+            .tag { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 10px; background: #21262d; color: #8b949e; margin: 2px; }
+            .epic-row { background: #161b22; border: 1px solid #21262d; border-radius: 8px; margin-bottom: 4px; overflow: hidden; }
+            .epic-header { padding: 10px 14px; cursor: pointer; display: flex; align-items: center; gap: 10px; user-select: none; }
+            .epic-header:hover { background: #1c2128; }
+            .search-input { background: #161b22; border: 1px solid #30363d; color: #e6edf3; padding: 6px 12px; border-radius: 6px; font-family: 'IBM Plex Mono', monospace; font-size: 12px; width: 200px; }
+            .search-input:focus { outline: none; border-color: #58a6ff; }
+            .search-input::placeholder { color: #484f58; }
+            .stat-card { background: #161b22; border: 1px solid #21262d; border-radius: 8px; padding: 14px 18px; }
+            .done-toggle { background: none; border: 1px solid #30363d; color: #8b949e; padding: 5px 12px; border-radius: 6px; font-family: 'IBM Plex Mono', monospace; font-size: 12px; cursor: pointer; transition: all 0.15s; display: flex; align-items: center; gap: 6px; }
+            .done-toggle:hover { border-color: #238636; color: #3fb950; }
+            .done-toggle.active { border-color: #238636; color: #3fb950; background: #23863611; }
+            .done-check-btn { background: none; border: 2px solid #30363d; color: #484f58; width: 18px; height: 18px; border-radius: 50%; cursor: pointer; font-size: 10px; display: flex; align-items: center; justify-content: center; transition: all 0.15s; }
+            .done-check-btn:hover { border-color: #3fb950; color: #3fb950; }
+          `}</style>
+
+          {/* Header */}
+          <div style={{ background: "#161b22", borderBottom: "1px solid #21262d", padding: "16px 24px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+              <div style={{ width: 32, height: 32, background: "#7c6aff", borderRadius: 8, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 16 }}>💰</div>
+              <div>
+                <div style={{ fontFamily: "'IBM Plex Sans', sans-serif", fontWeight: 700, fontSize: 16, color: "#e6edf3" }}>SpendTrail</div>
+                <div style={{ fontSize: 11, color: "#484f58" }}>Azure Board · {ALL_TASKS.length} work items</div>
+              </div>
+            </div>
+            <div style={{ display: "flex", gap: 16, alignItems: "center" }}>
+              {doneCount > 0 && (
+                <div style={{ fontSize: 11, color: "#3fb950", background: "#23863611", border: "1px solid #238636", padding: "3px 10px", borderRadius: 12 }}>
+                  ✅ {doneCount} done · {donePoints} pts
+                </div>
+              )}
+              <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                <div style={{ fontSize: 11, color: "#8b949e" }}>Remaining:</div>
+                <div style={{ background: "#7c6aff22", color: "#7c6aff", padding: "3px 10px", borderRadius: 12, fontSize: 12, fontWeight: 600 }}>
+                  {ALL_TASKS.length - doneCount} tasks · {ALL_TASKS.reduce((a,t)=>a+t.points,0) - donePoints} pts
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Tabs */}
+          <div style={{ background: "#161b22", borderBottom: "1px solid #21262d", padding: "0 24px", display: "flex", gap: 4 }}>
+            {[["board", "⬛ Board"], ["backlog", "☰ Backlog"], ["epics", "◈ Epics"]].map(([v, label]) => (
+              <button key={v} className={`tab-btn ${view === v ? "active" : ""}`} onClick={() => setView(v)}>{label}</button>
+            ))}
+          </div>
+
+          {/* Filters */}
+          <div style={{ padding: "12px 24px", display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", borderBottom: "1px solid #21262d" }}>
+            <input className="search-input" placeholder="Search tasks..." value={search} onChange={e => setSearch(e.target.value)} />
+            <select className="filter-select" value={filterEpic} onChange={e => setFilterEpic(e.target.value)}>
+              <option value="All">All Epics</option>
+              {EPICS.map(e => <option key={e.id} value={e.id}>{e.label}</option>)}
+            </select>
+            <select className="filter-select" value={filterSprint} onChange={e => setFilterSprint(e.target.value)}>
+              <option value="All">All Sprints</option>
+              {SPRINTS.map(s => <option key={s} value={s}>{s}</option>)}
+            </select>
+            <select className="filter-select" value={filterPriority} onChange={e => setFilterPriority(e.target.value)}>
+              <option value="All">All Priorities</option>
+              {["Critical", "High", "Medium", "Low"].map(p => <option key={p} value={p}>{p}</option>)}
+            </select>
+            {/* Show Done toggle */}
+            <button className={`done-toggle ${showDone ? "active" : ""}`} onClick={() => setShowDone(v => !v)}>
+              <span>{showDone ? "✅" : "○"}</span>
+              {showDone ? "Hiding done" : "Show done"}
+              {doneCount > 0 && <span style={{ background: "#238636", color: "#fff", borderRadius: 8, padding: "0 5px", fontSize: 10 }}>{doneCount}</span>}
+            </button>
+            <div style={{ marginLeft: "auto", fontSize: 11, color: "#484f58" }}>{filtered.length} items · {totalPoints} pts</div>
+          </div>
+
+          <div style={{ padding: "20px 24px" }}>
+
+            {/* BOARD VIEW */}
+            {view === "board" && (
+              <div style={{ display: "flex", gap: 14, overflowX: "auto", paddingBottom: 12 }}>
+                {SPRINTS.map(sprint => {
+                  const tasks = filtered.filter(t => t.sprint === sprint);
+                  return (
+                    <div key={sprint} className="sprint-col">
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+                        <div style={{ fontFamily: "'IBM Plex Sans', sans-serif", fontWeight: 600, fontSize: 13, color: "#e6edf3" }}>{sprint}</div>
+                        <div style={{ background: "#21262d", color: "#8b949e", borderRadius: 10, padding: "1px 8px", fontSize: 11 }}>{tasks.length}</div>
+                      </div>
+                      {tasks.length === 0 && (
+                        <div style={{ textAlign: "center", color: "#484f58", fontSize: 12, padding: "20px 0" }}>No tasks</div>
+                      )}
+                      {tasks.map(t => (
+                        <TaskCard key={t.id} task={t} epicMap={epicMap} isDone={doneIds.has(t.id)} onToggleDone={toggleDone} />
+                      ))}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* BACKLOG VIEW */}
+            {view === "backlog" && (
+              <div>
+                <div style={{ display: "flex", gap: 12, marginBottom: 20, flexWrap: "wrap" }}>
+                  {["Critical", "High", "Medium", "Low"].map(p => {
+                    const count = filtered.filter(t => t.priority === p).length;
+                    const pts = filtered.filter(t => t.priority === p).reduce((a, t) => a + t.points, 0);
+                    const cfg = PRIORITY_CONFIG[p];
+                    return (
+                      <div key={p} className="stat-card" style={{ borderLeft: `3px solid ${cfg.color}`, minWidth: 130 }}>
+                        <div style={{ fontSize: 11, color: "#8b949e" }}>{cfg.dot} {p}</div>
+                        <div style={{ fontFamily: "'IBM Plex Sans', sans-serif", fontWeight: 700, fontSize: 22, color: "#e6edf3", marginTop: 4 }}>{count}</div>
+                        <div style={{ fontSize: 10, color: "#484f58" }}>{pts} story points</div>
+                      </div>
+                    );
+                  })}
+                </div>
+                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+                  <thead>
+                    <tr style={{ borderBottom: "1px solid #21262d", color: "#8b949e", textAlign: "left" }}>
+                      {["", "ID", "Title", "Epic", "Type", "Priority", "Sprint", "Points", "Tags"].map(h => (
+                        <th key={h} style={{ padding: "8px 12px", fontWeight: 500, whiteSpace: "nowrap" }}>{h}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filtered.map(t => {
+                      const epic = epicMap[t.epic];
+                      const pc = PRIORITY_CONFIG[t.priority];
+                      const tc = TYPE_CONFIG[t.type];
+                      const done = doneIds.has(t.id);
+                      return (
+                        <tr key={t.id} style={{ borderBottom: "1px solid #161b22", opacity: done ? 0.45 : 1 }}
+                          onMouseEnter={e => e.currentTarget.style.background = "#161b22"}
+                          onMouseLeave={e => e.currentTarget.style.background = "transparent"}>
+                          <td style={{ padding: "8px 12px", width: 28 }}>
+                            <button
+                              onClick={() => toggleDone(t.id)}
+                              title={done ? "Mark as To Do" : "Mark as Done"}
+                              style={{
+                                width: 18, height: 18, borderRadius: "50%",
+                                border: done ? "2px solid #238636" : "2px solid #30363d",
+                                background: done ? "#238636" : "transparent",
+                                cursor: "pointer", fontSize: 10, color: done ? "#fff" : "#484f58",
+                                display: "flex", alignItems: "center", justifyContent: "center", transition: "all 0.15s",
+                              }}
+                            >✓</button>
+                          </td>
+                          <td style={{ padding: "10px 12px", color: done ? "#484f58" : "#58a6ff", whiteSpace: "nowrap", textDecoration: done ? "line-through" : "none" }}>{t.id}</td>
+                          <td style={{ padding: "10px 12px", color: done ? "#484f58" : "#e6edf3", maxWidth: 320, textDecoration: done ? "line-through" : "none" }}>{t.title}</td>
+                          <td style={{ padding: "10px 12px", whiteSpace: "nowrap" }}>
+                            <span style={{ background: epic.color + "22", color: done ? "#484f58" : epic.color, padding: "2px 8px", borderRadius: 10, fontSize: 11 }}>{epic.label}</span>
+                          </td>
+                          <td style={{ padding: "10px 12px", whiteSpace: "nowrap", color: done ? "#484f58" : tc.color }}>{tc.icon} {t.type}</td>
+                          <td style={{ padding: "10px 12px", whiteSpace: "nowrap" }}>
+                            {done ? <span style={{ color: "#3fb950", fontWeight: 600 }}>✅ Done</span>
+                              : <span style={{ color: pc.color, fontWeight: 600 }}>{pc.dot} {t.priority}</span>}
+                          </td>
+                          <td style={{ padding: "10px 12px", color: "#8b949e", whiteSpace: "nowrap" }}>{t.sprint}</td>
+                          <td style={{ padding: "10px 12px", textAlign: "center", color: done ? "#484f58" : "#7c6aff", fontWeight: 600 }}>{t.points}</td>
+                          <td style={{ padding: "10px 12px" }}>
+                            {t.tags.map(tag => <span key={tag} className="tag">{tag}</span>)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {/* EPICS VIEW */}
+            {view === "epics" && (
+              <div>
+                {EPICS.map(epic => {
+                  const tasks = filtered.filter(t => t.epic === epic.id);
+                  const isOpen = expandedEpics[epic.id];
+                  const totalPts = tasks.reduce((a, t) => a + t.points, 0);
+                  const critCount = tasks.filter(t => t.priority === "Critical" && !doneIds.has(t.id)).length;
+                  const epicDoneCount = tasks.filter(t => doneIds.has(t.id)).length;
+                  return (
+                    <div key={epic.id} className="epic-row" style={{ marginBottom: 8 }}>
+                      <div className="epic-header" onClick={() => toggleEpic(epic.id)} style={{ borderLeft: `4px solid ${epic.color}` }}>
+                        <span style={{ color: isOpen ? "#e6edf3" : "#8b949e", fontSize: 12 }}>{isOpen ? "▼" : "▶"}</span>
+                        <span style={{ fontFamily: "'IBM Plex Sans', sans-serif", fontWeight: 600, color: epic.color, fontSize: 14 }}>{epic.label}</span>
+                        <span style={{ marginLeft: "auto", display: "flex", gap: 8, alignItems: "center" }}>
+                          {epicDoneCount > 0 && <span style={{ background: "#23863622", color: "#3fb950", padding: "1px 8px", borderRadius: 10, fontSize: 11 }}>✅ {epicDoneCount}</span>}
+                          {critCount > 0 && <span style={{ background: "#ef444422", color: "#ef4444", padding: "1px 8px", borderRadius: 10, fontSize: 11 }}>🔴 {critCount} Critical</span>}
+                          <span style={{ background: "#21262d", color: "#8b949e", padding: "1px 8px", borderRadius: 10, fontSize: 11 }}>{tasks.length} tasks</span>
+                          <span style={{ background: "#7c6aff22", color: "#7c6aff", padding: "1px 8px", borderRadius: 10, fontSize: 11 }}>{totalPts} pts</span>
+                        </span>
+                      </div>
+                      {isOpen && (
+                        <div style={{ padding: "0 14px 14px 18px" }}>
+                          {tasks.length === 0 && <div style={{ color: "#484f58", fontSize: 12 }}>No tasks match filters</div>}
+                          {tasks.map(t => {
+                            const pc = PRIORITY_CONFIG[t.priority];
+                            const tc = TYPE_CONFIG[t.type];
+                            const done = doneIds.has(t.id);
+                            return (
+                              <div key={t.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: "1px solid #21262d", flexWrap: "wrap", opacity: done ? 0.45 : 1 }}>
+                                <button
+                                  onClick={() => toggleDone(t.id)}
+                                  style={{
+                                    width: 16, height: 16, borderRadius: "50%", flexShrink: 0,
+                                    border: done ? "2px solid #238636" : "2px solid #30363d",
+                                    background: done ? "#238636" : "transparent",
+                                    cursor: "pointer", fontSize: 9, color: done ? "#fff" : "#484f58",
+                                    display: "flex", alignItems: "center", justifyContent: "center",
+                                  }}
+                                >✓</button>
+                                <span style={{ color: done ? "#484f58" : "#58a6ff", fontSize: 11, minWidth: 44, textDecoration: done ? "line-through" : "none" }}>{t.id}</span>
+                                <span style={{ color: done ? "#484f58" : tc.color, fontSize: 11 }}>{tc.icon} {t.type}</span>
+                                <span style={{ color: done ? "#484f58" : "#e6edf3", fontSize: 12, flex: 1, textDecoration: done ? "line-through" : "none" }}>{t.title}</span>
+                                {done
+                                  ? <span style={{ color: "#3fb950", fontSize: 11, fontWeight: 600 }}>✅ Done</span>
+                                  : <span style={{ color: pc.color, fontSize: 11, fontWeight: 600, whiteSpace: "nowrap" }}>{pc.dot} {t.priority}</span>}
+                                <span style={{ color: "#8b949e", fontSize: 11, whiteSpace: "nowrap" }}>{t.sprint}</span>
+                                <span style={{ background: done ? "#21262d" : "#7c6aff22", color: done ? "#484f58" : "#7c6aff", padding: "1px 8px", borderRadius: 10, fontSize: 11, fontWeight: 600 }}>{t.points}pt</span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById("root"));
+    root.render(<SpendTrailBoard />);
+  </script>
+</body>
+</html>
