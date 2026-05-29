@@ -43,7 +43,23 @@
 
 ### 🌐 Frontend
 - [ ] `T007` · **[High]**     · Migrate Streamlit to React frontend
-  - _All 9 dashboard tabs ported (2026-05-28). web/ folder: Vite + React 18 + TS + Tailwind + react-router + @tanstack/react-query + @supabase/supabase-js. Supabase auth wired (email/password + Google OAuth + password reset + OTP), JWT bearer interceptor talks to existing FastAPI /gold endpoints. API auto-provisions users on first login (added to api/deps/auth.py — Streamlit had this, FastAPI didn't). 3 new API endpoints added (api/routes/analytics.py: /503020 + /health_score; api/routes/goals.py: full CRUD). Plotly bundle upgraded basic-dist-min → dist-min for Sankey support. Remaining (out of T007 dashboard scope but still part of full migration): home panels (accounts/debts/alerts/forecast/exports/net worth), PDF upload, manual entry, currency/theme switching._
+  - **Status (2026-05-29):** ~60% complete. All 9 dashboard tabs ported; home-screen surfaces still pending.
+  - **Done:**
+    - `web/` scaffold: Vite + React 18 + TS + Tailwind + react-router + @tanstack/react-query + @supabase/supabase-js
+    - Supabase auth (email/password + Google OAuth + password reset + OTP magic-link)
+    - JWT bearer interceptor on axios → FastAPI
+    - API auto-provisions users on first login (`api/deps/auth.py` — was a real bug: Streamlit had this path, FastAPI didn't, so React-first users got 403 `user_unknown`)
+    - 3 new API endpoints: `api/routes/analytics.py` (/503020, /health_score), `api/routes/goals.py` (full CRUD)
+    - All 9 tabs: Overview, Income vs Exp, Budget, 50/30/20, Cash Flow (Sankey — forced plotly basic→full bundle), Subscriptions, Transactions, Health, Goals
+  - **Remaining (in priority order):**
+    1. **PDF upload** — file picker + drag-drop, POST to existing `/ingest`. Without this React users can't add new statements. Highest-leverage remaining piece.
+    2. **Home panels** — 6 panels modeled after the Subscriptions tab pattern: Accounts (`/accounts`), Debts (`/debts`), Alerts (`/alerts`), Forecast (`/forecast`), Exports (`/exports`), Net Worth (`pipeline/net_worth.py` — may need new `/analytics/net_worth` endpoint). KPI cards + CRUD where applicable.
+    3. **Manual entry** — income/expense forms POSTing to manual transactions endpoint (may need new endpoint — existing pipeline is `pipeline/manual_transactions.py`, no API surface yet).
+    4. **Currency switching** — wire `localStorage.spendtrail.currencySymbol` to a header dropdown; helpers in `web/src/lib/format.ts` already read it.
+    5. **Theme toggle** — light/dark; current Tailwind config has `darkMode: "class"` set up but no UI toggle yet.
+  - **Estimated effort to fully close T007:** 2-3 sessions at the current pace.
+  - **Blocking nothing.** T024-T026 (Docker/Deploy/CI) are a parallel track, not a prerequisite for finishing T007. Local dev (`npm run dev` + uvicorn) is sufficient until T007 is done.
+  - **Once T007 is fully done →** decide ADR 0001 (`docs/adr/0001-deployment-and-ci.md`) and tackle T026 → T024 → T025 in that order. D6 of the ADR (Streamlit's deprecation path) becomes easy to answer at that point: kill the Streamlit deploy at first prod release.
 - [x] `T023` · **[High]**     · Mobile-responsive UI
   - _Deferred — superseded by T007 (React frontend). Deep Streamlit mobile work would be discarded by the React port. Mobile UX will be delivered as part of T007 with a mobile-first layout instead of retrofitting Streamlit._
 
@@ -84,9 +100,14 @@
   - _Excel + basic PDF scope: pipeline/exporter.py with build_excel_workbook (4 sheets: Transactions / Monthly Summary / Category Totals / Budget vs Actual via openpyxl) and build_pdf_report (one-page report with KPI tiles + top-10 categories + budget tables via reportlab). REST endpoints (GET /exports/transactions.xlsx, GET /exports/summary.pdf) with period filter and streaming response. Home-screen 📥 panel with period selector + preview + build/download buttons. 11 tests passing. Charts deferred (would require kaleido)._
 
 ### 🏗️ Infrastructure
+> All three blocked on ADR 0001 (`docs/adr/0001-deployment-and-ci.md`) — 6 decisions need locking in before any of these can land safely. Not blocked on T007; can proceed in parallel once decisions are made. Recommended order once unblocked: T026 → T024 → T025.
+
 - [ ] `T024` · **[High]**     · Containerize app with Docker
+  - _Blocked on ADR 0001 decisions D1 (platform) + D2 (container shape: single image vs multi-image). Recommended: single image, React `dist/` mounted as FastAPI static, deployed to Azure App Service._
 - [ ] `T025` · **[High]**     · Deploy on Azure App Service or GCP Cloud Run
+  - _Blocked on ADR 0001 decisions D1 (Azure vs GCP), D4 (secrets), D5 (deploy trigger). DB locality argument favors Azure App Service: every API call touches Postgres, Cloud Run would re-introduce the IP-allowlist trap we hit on 2026-05-28._
 - [ ] `T026` · **[High]**     · Setup CI/CD with GitHub Actions
+  - _Blocked on ADR 0001 decision D3 (CI scope). User chose pytest-only (no tsc/vite-build/lint) on 2026-05-29; remaining open sub-question is DB strategy for tests (recommended: ephemeral Postgres service container)._
 - [ ] `T030` · **[Medium]**   · Cache Gold data in Redis for multi-user performance
 
 ### 🤖 LLM Integration

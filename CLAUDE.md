@@ -29,9 +29,10 @@
 ### 📍 Current Status
 *(Claude Code updates this block automatically after each completed task)*
 
-**Current sprint:** Sprint 4 — Polish, Compliance & Monetization
-**Last completed:** `T022` · [Medium] · Net worth snapshot — assets vs liabilities
-**Up next:** `T021` · [Medium] · Tax-deductible expense tagging and year-end report
+**Current sprint:** Sprint 2 — API Layer, Observability & Mobile (T007 still in flight)
+**Last completed (this session):** All 9 React dashboard tabs ported under T007 (Overview → Goals)
+**Up next:** Finish T007 remainder — PDF upload, home panels (accounts/debts/alerts/forecast/exports/net worth), manual entry, currency/theme switching. See T007 sub-bullet in TASKS.md for priority order.
+**Parallel track (unblocked but deferred):** T024–T026 infra work pending ADR 0001 decisions (`docs/adr/0001-deployment-and-ci.md`).
 
 ---
 
