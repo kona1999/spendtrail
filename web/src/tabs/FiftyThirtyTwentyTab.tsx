@@ -2,6 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import Plot from "../components/Plot";
 import { fetch503020, FiftyThirtyTwenty } from "../lib/api";
 import { fmtMoney, getCurrencySymbol } from "../lib/format";
+import { makeBaseLayout } from "../lib/palette";
+import { useTheme } from "../lib/useTheme";
 
 const BUCKET_COLOR = {
   Needs: "#f39c12",
@@ -12,13 +14,6 @@ const BUCKET_COLOR = {
 const BUCKET_ICON = { Needs: "🏠", Wants: "🎉", Savings: "💰" } as const;
 type Bucket = keyof typeof BUCKET_COLOR;
 const BUCKETS: Bucket[] = ["Needs", "Wants", "Savings"];
-
-const baseLayout = {
-  paper_bgcolor: "rgba(0,0,0,0)",
-  plot_bgcolor: "rgba(0,0,0,0)",
-  font: { color: "#e6edf3", family: "ui-sans-serif, system-ui, sans-serif" },
-  margin: { t: 20, b: 20, l: 0, r: 0 },
-};
 
 function BucketCard({
   bucket,
@@ -86,6 +81,7 @@ function BucketCard({
 }
 
 export default function FiftyThirtyTwentyTab({ months }: { months: string[] }) {
+  const baseLayout = { ...makeBaseLayout(useTheme()), margin: { t: 20, b: 20, l: 0, r: 0 } };
   const sym = getCurrencySymbol();
   const m = months.length ? months : undefined;
   const q = useQuery<FiftyThirtyTwenty>({

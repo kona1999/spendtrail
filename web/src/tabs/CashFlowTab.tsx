@@ -1,13 +1,15 @@
 import { useMemo } from "react";
 import Plot from "../components/Plot";
 import { useGold } from "../hooks/useGold";
-import { CATEGORY_PALETTE, baseLayout } from "../lib/palette";
+import { CATEGORY_PALETTE, makeBaseLayout } from "../lib/palette";
 import { fmtMoney, getCurrencySymbol } from "../lib/format";
+import { useTheme } from "../lib/useTheme";
 
 type Row = Record<string, any>;
 
 export default function CashFlowTab({ months }: { months: string[] }) {
   const sym = getCurrencySymbol();
+  const baseLayout = makeBaseLayout(useTheme());
   const m = months.length ? months : undefined;
   const income = useGold("income_summary", m);
   const summary = useGold("monthly_summary", m);

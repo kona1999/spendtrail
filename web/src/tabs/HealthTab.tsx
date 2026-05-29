@@ -2,6 +2,8 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import Plot from "../components/Plot";
 import { fetchHealthScore, HealthScore } from "../lib/api";
+import { CHART_COLORS } from "../lib/palette";
+import { useTheme } from "../lib/useTheme";
 
 const COMPONENT_META: { key: string; label: string; weight: string }[] = [
   { key: "savings_rate", label: "💰 Savings Rate", weight: "40%" },
@@ -51,6 +53,7 @@ function ComponentBar({
 }
 
 export default function HealthTab() {
+  const chartText = CHART_COLORS[useTheme()].text;
   const [nMonths, setNMonths] = useState(3);
   const q = useQuery<HealthScore>({
     queryKey: ["health_score", nMonths],
@@ -109,7 +112,7 @@ export default function HealthTab() {
                 number: { font: { size: 52, color } },
                 title: {
                   text: `Grade <b>${grade}</b>`,
-                  font: { size: 18, color: "#e6edf3" },
+                  font: { size: 18, color: chartText },
                 },
                 gauge: {
                   axis: {
@@ -134,7 +137,7 @@ export default function HealthTab() {
               {
                 paper_bgcolor: "rgba(0,0,0,0)",
                 plot_bgcolor: "rgba(0,0,0,0)",
-                font: { color: "#e6edf3", size: 13 },
+                font: { color: chartText, size: 13 },
                 margin: { t: 20, b: 10, l: 20, r: 20 },
                 height: 280,
               } as any

@@ -255,7 +255,7 @@ export default function TransactionsTab() {
                   className="py-2 pr-4 text-right tabular-nums"
                   style={{
                     color:
-                      r.transaction_type === "credit" ? "#2ecc71" : "#e6edf3",
+                      r.transaction_type === "credit" ? "#2ecc71" : undefined,
                   }}
                 >
                   {fmtMoney(r.amount, sym)}

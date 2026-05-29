@@ -35,9 +35,12 @@
 html, body, #root { height: 100%; }
 
 body {
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
+
+/* Tabular figures so summary numbers stay aligned as they change. */
+.tnum { font-variant-numeric: tabular-nums; }
 
 .panel {
   @apply bg-panel border border-border rounded-xl p-4;

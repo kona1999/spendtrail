@@ -15,23 +15,46 @@ import TransactionsTab from "../tabs/TransactionsTab";
 import HealthTab from "../tabs/HealthTab";
 import GoalsTab from "../tabs/GoalsTab";
 import UploadTab from "../tabs/UploadTab";
+import HomeLauncher from "../components/home/HomeLauncher";
 import HomeTab from "../tabs/HomeTab";
 import ManualTab from "../tabs/ManualTab";
+import Brand from "../components/Brand";
+import {
+  ArrowLeft,
+  Upload,
+  PencilLine,
+  Landmark,
+  BarChart3,
+  ArrowRightLeft,
+  Target,
+  Scale,
+  Waves,
+  Repeat,
+  Receipt,
+  HeartPulse,
+  Trophy,
+  type LucideIcon,
+} from "lucide-react";
 
-const TABS = [
-  { key: "home", label: "🏠 Home" },
-  { key: "upload", label: "📤 Upload" },
-  { key: "manual", label: "✍️ Manual" },
-  { key: "overview", label: "📊 Overview" },
-  { key: "income", label: "💰 Income vs Exp" },
-  { key: "budget", label: "🎯 Budget" },
-  { key: "503020", label: "⚖️ 50/30/20" },
-  { key: "cashflow", label: "🌊 Cash Flow" },
-  { key: "subs", label: "🔁 Subscriptions" },
-  { key: "tx", label: "🔍 Transactions" },
-  { key: "health", label: "❤️ Health" },
-  { key: "goals", label: "🎯 Goals" },
-];
+// Icon + label per section, shown in the "← Back to Home" header. Icons mirror
+// the home launcher cards for consistency.
+const SECTION_META: Record<string, { Icon: LucideIcon; label: string }> = {
+  upload: { Icon: Upload, label: "Upload Statement" },
+  manual: { Icon: PencilLine, label: "Manual Entry" },
+  money: { Icon: Landmark, label: "Accounts & Net Worth" },
+  overview: { Icon: BarChart3, label: "Overview" },
+  income: { Icon: ArrowRightLeft, label: "Income vs Expenses" },
+  budget: { Icon: Target, label: "Budget" },
+  "503020": { Icon: Scale, label: "50/30/20" },
+  cashflow: { Icon: Waves, label: "Cash Flow" },
+  subs: { Icon: Repeat, label: "Subscriptions" },
+  tx: { Icon: Receipt, label: "Transactions" },
+  health: { Icon: HeartPulse, label: "Financial Health" },
+  goals: { Icon: Trophy, label: "Goals" },
+};
+
+// Sections whose data is filtered by the month selector.
+const MONTH_AWARE = new Set(["overview", "income", "budget", "503020", "cashflow"]);
 
 export default function Dashboard() {
   const { user, signOut } = useAuth();
@@ -53,7 +76,7 @@ export default function Dashboard() {
     <div className="min-h-screen flex flex-col">
       <header className="border-b border-border px-6 py-3 flex items-center justify-between bg-panel/50 backdrop-blur">
         <div className="flex items-center gap-3">
-          <div className="text-lg font-semibold">💸 SpendTrail</div>
+          <Brand />
           <span className="text-xs text-muted px-2 py-0.5 border border-border rounded-full">
             React beta
           </span>
@@ -74,26 +97,28 @@ export default function Dashboard() {
         </div>
       </header>
 
-      <nav className="border-b border-border px-4 overflow-x-auto">
-        <div className="flex gap-1">
-          {TABS.map((t) => (
-            <button
-              key={t.key}
-              onClick={() => setActive(t.key)}
-              className={`px-3 py-2 text-sm whitespace-nowrap border-b-2 -mb-px transition-colors ${
-                active === t.key
-                  ? "border-accent text-text"
-                  : "border-transparent text-muted hover:text-text"
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
-      </nav>
-
       <main className="flex-1 p-4 sm:p-6 space-y-4">
-        {active !== "upload" && active !== "home" && active !== "manual" && (
+        {active !== "home" && (() => {
+          const meta = SECTION_META[active];
+          const SectionIcon = meta?.Icon;
+          return (
+            <div className="flex items-center gap-3">
+              <button
+                onClick={() => setActive("home")}
+                className="btn-ghost text-sm inline-flex items-center gap-1.5"
+              >
+                <ArrowLeft className="w-4 h-4" aria-hidden />
+                Back to Home
+              </button>
+              <h2 className="text-lg font-semibold inline-flex items-center gap-2">
+                {SectionIcon && <SectionIcon className="w-5 h-5 text-accent" aria-hidden />}
+                {meta?.label}
+              </h2>
+            </div>
+          );
+        })()}
+
+        {active !== "home" && MONTH_AWARE.has(active) && (
           <MonthSelector
             available={availableMonths}
             selected={selectedMonths}
@@ -101,7 +126,8 @@ export default function Dashboard() {
           />
         )}
 
-        {active === "home" && <HomeTab availableMonths={availableMonths} />}
+        {active === "home" && <HomeLauncher user={user} onNavigate={setActive} />}
+        {active === "money" && <HomeTab availableMonths={availableMonths} />}
         {active === "upload" && <UploadTab />}
         {active === "manual" && <ManualTab />}
         {active === "overview" && <OverviewTab months={selectedMonths} />}

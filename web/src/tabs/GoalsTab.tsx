@@ -13,6 +13,8 @@ import {
   GoalsResponse,
 } from "../lib/api";
 import { fmtMoney, getCurrencySymbol } from "../lib/format";
+import { CHART_COLORS } from "../lib/palette";
+import { useTheme } from "../lib/useTheme";
 
 const STATUS_COLOR: Record<string, string> = {
   "On Track": "#2ecc71",
@@ -228,6 +230,7 @@ function SavingsForm({ meta, onClose }: { meta: GoalsMeta; onClose: () => void }
 
 export default function GoalsTab() {
   const sym = getCurrencySymbol();
+  const chartText = CHART_COLORS[useTheme()].text;
   const goals = useQuery<GoalsResponse>({
     queryKey: ["goals"],
     queryFn: fetchGoals,
@@ -364,7 +367,7 @@ export default function GoalsTab() {
                       barmode: "overlay",
                       paper_bgcolor: "rgba(0,0,0,0)",
                       plot_bgcolor: "rgba(0,0,0,0)",
-                      font: { color: "#e6edf3" },
+                      font: { color: chartText },
                       height: Math.max(220, 60 * spending_limits.length),
                       margin: { t: 10, b: 30, l: 100, r: 80 },
                       xaxis: { title: `Amount (${sym})` },

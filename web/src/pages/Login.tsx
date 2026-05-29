@@ -2,6 +2,7 @@ import { FormEvent, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../contexts/AuthContext";
+import Brand from "../components/Brand";
 
 type Mode = "signin" | "signup" | "reset";
 
@@ -61,7 +62,8 @@ export default function Login() {
     <div className="min-h-screen flex items-center justify-center px-4">
       <div className="w-full max-w-sm panel space-y-5">
         <div className="text-center">
-          <div className="text-2xl font-semibold">💸 SpendTrail</div>
+          <Brand size="lg" className="justify-center" />
+          <div className="h-1" />
           <div className="text-muted text-sm mt-1">
             {mode === "signin" && "Sign in to your dashboard"}
             {mode === "signup" && "Create your account"}

@@ -4,6 +4,8 @@ import KpiCard from "../components/KpiCard";
 import { useBudgets, useBudgetActuals, useSaveBudgets } from "../hooks/useBudget";
 import { fmtMoney, getCurrencySymbol } from "../lib/format";
 import { BudgetActualRow } from "../lib/api";
+import { makeBaseLayout } from "../lib/palette";
+import { useTheme } from "../lib/useTheme";
 
 type Status = BudgetActualRow["status"];
 
@@ -12,13 +14,6 @@ const STATUS_COLOR: Record<Status, string> = {
   "Near Limit": "#f39c12",
   "Over Budget": "#e74c3c",
   "No Budget": "#95a5a6",
-};
-
-const baseLayout = {
-  paper_bgcolor: "rgba(0,0,0,0)",
-  plot_bgcolor: "rgba(0,0,0,0)",
-  font: { color: "#e6edf3", family: "ui-sans-serif, system-ui, sans-serif" },
-  margin: { t: 20, b: 60, l: 50, r: 20 },
 };
 
 function CategoryBar({ row, sym }: { row: BudgetActualRow; sym: string }) {
@@ -57,6 +52,7 @@ export default function BudgetTab({
   availableMonths: string[];
 }) {
   const sym = getCurrencySymbol();
+  const baseLayout = { ...makeBaseLayout(useTheme()), margin: { t: 20, b: 60, l: 50, r: 20 } };
   const effectiveMonths = months.length ? months : availableMonths;
 
   const budgets = useBudgets();
