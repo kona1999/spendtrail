@@ -10,11 +10,11 @@
 | Sprint   | Total | Done | Remaining |
 |----------|-------|------|-----------|
 | Sprint 1 | 6     | 6    | 0         |
-| Sprint 2 | 10    | 9    | 1         |
-| Sprint 3 | 13    | 6    | 7         |
+| Sprint 2 | 10    | 10   | 0         |
+| Sprint 3 | 13    | 7    | 6         |
 | Sprint 4 | 12    | 1    | 11        |
 | Backlog  | 1     | 0    | 1         |
-| **Total**| **42**| **21**| **21**    |
+| **Total**| **42**| **23**| **19**    |
 
 ---
 
@@ -42,8 +42,8 @@
   - _api/ package with Supabase JWT auth, /ingest (PDF upload + list + delete), /gold/{view}, /budget GET/PUT + /budget/actuals. 14 endpoint tests passing._
 
 ### 🌐 Frontend
-- [ ] `T007` · **[High]**     · Migrate Streamlit to React frontend
-  - **Status (2026-05-29):** ~60% complete. All 9 dashboard tabs ported; home-screen surfaces still pending.
+- [x] `T007` · **[High]**     · Migrate Streamlit to React frontend
+  - **Status (2026-05-29):** ✅ Complete. All 9 dashboard tabs + PDF upload + home panels + manual entry + currency/theme switching ported. React frontend is now feature-complete vs Streamlit.
   - **Done:**
     - `web/` scaffold: Vite + React 18 + TS + Tailwind + react-router + @tanstack/react-query + @supabase/supabase-js
     - Supabase auth (email/password + Google OAuth + password reset + OTP magic-link)
@@ -51,15 +51,12 @@
     - API auto-provisions users on first login (`api/deps/auth.py` — was a real bug: Streamlit had this path, FastAPI didn't, so React-first users got 403 `user_unknown`)
     - 3 new API endpoints: `api/routes/analytics.py` (/503020, /health_score), `api/routes/goals.py` (full CRUD)
     - All 9 tabs: Overview, Income vs Exp, Budget, 50/30/20, Cash Flow (Sankey — forced plotly basic→full bundle), Subscriptions, Transactions, Health, Goals
-  - **Remaining (in priority order):**
-    1. **PDF upload** — file picker + drag-drop, POST to existing `/ingest`. Without this React users can't add new statements. Highest-leverage remaining piece.
-    2. **Home panels** — 6 panels modeled after the Subscriptions tab pattern: Accounts (`/accounts`), Debts (`/debts`), Alerts (`/alerts`), Forecast (`/forecast`), Exports (`/exports`), Net Worth (`pipeline/net_worth.py` — may need new `/analytics/net_worth` endpoint). KPI cards + CRUD where applicable.
-    3. **Manual entry** — income/expense forms POSTing to manual transactions endpoint (may need new endpoint — existing pipeline is `pipeline/manual_transactions.py`, no API surface yet).
-    4. **Currency switching** — wire `localStorage.spendtrail.currencySymbol` to a header dropdown; helpers in `web/src/lib/format.ts` already read it.
-    5. **Theme toggle** — light/dark; current Tailwind config has `darkMode: "class"` set up but no UI toggle yet.
-  - **Estimated effort to fully close T007:** 2-3 sessions at the current pace.
-  - **Blocking nothing.** T024-T026 (Docker/Deploy/CI) are a parallel track, not a prerequisite for finishing T007. Local dev (`npm run dev` + uvicorn) is sufficient until T007 is done.
-  - **Once T007 is fully done →** decide ADR 0001 (`docs/adr/0001-deployment-and-ci.md`) and tackle T026 → T024 → T025 in that order. D6 of the ADR (Streamlit's deprecation path) becomes easy to answer at that point: kill the Streamlit deploy at first prod release.
+    - **PDF upload** (📤 Upload tab) — file picker + drag-drop → POST `/ingest` (with duplicate→overwrite prompt), imported-statements list with delete → `/ingest/uploads`. `web/src/tabs/UploadTab.tsx`, `web/src/hooks/useUploads.ts`, api client in `web/src/lib/api.ts`. Mutations invalidate all gold-derived queries (gold/budget-actuals/503020/health_score/goals) so the dashboard refreshes on import/delete.
+    - **Home panels** (🏠 Home tab, now the landing tab) — `web/src/tabs/HomeTab.tsx` composing 6 surfaces under `web/src/components/home/`: AlertsStrip (`/alerts`, per-session dismiss), ForecastStrip (`/forecast`, hidden on day 1), NetWorthPanel (new `GET /analytics/net_worth` endpoint wrapping `pipeline/net_worth.compute_net_worth`, assets/liabilities proportion bar + breakdown lists), AccountsPanel + DebtsPanel (full inline CRUD → `/accounts`, `/debts`), ExportsPanel (period selector → blob download of `/exports/transactions.xlsx` + `/exports/summary.pdf` via axios so the JWT is attached). Data layer in `web/src/hooks/useHome.ts`; account/debt mutations invalidate `net_worth`.
+    - **Manual entry** (✍️ Manual tab) — new `api/routes/manual.py` (registered in `api/main.py`): `GET /manual/meta` (income/expense categories + payment modes, public — no per-user data), `GET /manual` (list + income/expense totals), `POST /manual`, `DELETE /manual/{id}`, all wrapping `pipeline/manual_transactions.py` which refreshes Gold views on write. Frontend `web/src/tabs/ManualTab.tsx` (expense/income toggle, date/amount/desc/category/payment-mode form, recent-entries list with delete) + `web/src/hooks/useManual.ts` (mutations invalidate all gold-derived queries incl. forecast).
+    - **Currency switching** — `web/src/components/CurrencySelect.tsx` header dropdown (USD/INR/EUR/GBP/JPY/AUD/CAD); writes `localStorage.spendtrail.currencySymbol` and lifts the symbol into Dashboard state so the whole tab tree re-renders and every `fmtMoney()` picks up the new symbol.
+    - **Theme toggle** — `web/src/components/ThemeToggle.tsx` (light/dark, persisted to `localStorage.spendtrail.theme`, pre-paint script in `index.html` avoids FOUC). Tailwind color tokens converted to CSS variables (`rgb(var(--color-x) / <alpha-value>)`) with light (`:root`) + dark (`.dark`) palettes in `index.css`; hardcoded `rgba(255,255,255,…)` card overlays replaced with a theme-aware `.card-subtle` class so cards stay visible in light mode. Verified both palettes via preview_inspect (dark `#0e1117` / light `#fff`) + light-mode screenshot.
+  - **Done →** decide ADR 0001 (`docs/adr/0001-deployment-and-ci.md`) and tackle T026 → T024 → T025 in that order. D6 of the ADR (Streamlit's deprecation path) is now easy to answer: kill the Streamlit deploy at first prod release.
 - [x] `T023` · **[High]**     · Mobile-responsive UI
   - _Deferred — superseded by T007 (React frontend). Deep Streamlit mobile work would be discarded by the React port. Mobile UX will be delivered as part of T007 with a mobile-first layout instead of retrofitting Streamlit._
 
@@ -100,14 +97,14 @@
   - _Excel + basic PDF scope: pipeline/exporter.py with build_excel_workbook (4 sheets: Transactions / Monthly Summary / Category Totals / Budget vs Actual via openpyxl) and build_pdf_report (one-page report with KPI tiles + top-10 categories + budget tables via reportlab). REST endpoints (GET /exports/transactions.xlsx, GET /exports/summary.pdf) with period filter and streaming response. Home-screen 📥 panel with period selector + preview + build/download buttons. 11 tests passing. Charts deferred (would require kaleido)._
 
 ### 🏗️ Infrastructure
-> All three blocked on ADR 0001 (`docs/adr/0001-deployment-and-ci.md`) — 6 decisions need locking in before any of these can land safely. Not blocked on T007; can proceed in parallel once decisions are made. Recommended order once unblocked: T026 → T024 → T025.
+> ✅ **ADR 0001 accepted 2026-05-29** (`docs/adr/0001-deployment-and-ci.md`) — all 6 decisions locked. These are now UNBLOCKED. Recommended order: **T026 → T024 → T025**.
 
 - [ ] `T024` · **[High]**     · Containerize app with Docker
-  - _Blocked on ADR 0001 decisions D1 (platform) + D2 (container shape: single image vs multi-image). Recommended: single image, React `dist/` mounted as FastAPI static, deployed to Azure App Service._
+  - _ADR D1+D2 decided: **single image**, FastAPI serves React `dist/` via `StaticFiles(html=True)`, deployed to **Azure App Service for Containers**. Impl note (from ADR): mount the API under an `/api` prefix in the prod build (client axios baseURL is `/api`; routers are at root in dev behind the Vite proxy) and mount StaticFiles last as the catch-all._
 - [ ] `T025` · **[High]**     · Deploy on Azure App Service or GCP Cloud Run
-  - _Blocked on ADR 0001 decisions D1 (Azure vs GCP), D4 (secrets), D5 (deploy trigger). DB locality argument favors Azure App Service: every API call touches Postgres, Cloud Run would re-introduce the IP-allowlist trap we hit on 2026-05-28._
-- [ ] `T026` · **[High]**     · Setup CI/CD with GitHub Actions
-  - _Blocked on ADR 0001 decision D3 (CI scope). User chose pytest-only (no tsc/vite-build/lint) on 2026-05-29; remaining open sub-question is DB strategy for tests (recommended: ephemeral Postgres service container)._
+  - _ADR D1/D4/D5 decided: **Azure App Service for Containers** (Postgres locality), secrets in **App Service Application Settings** (not CI/Key Vault yet), deploy via **manual `workflow_dispatch`**. First-time setup: create App Service, VNet to Postgres, set app settings, wire dispatch deploy, verify DNS + HTTPS._
+- [x] `T026` · **[High]**     · Setup CI/CD with GitHub Actions
+  - _`.github/workflows/test.yml` (on push to any branch + PR): pytest-only per ADR D3. Provisions an ephemeral `postgres:16` service container and runs `python -m database.migrate` before `pytest` so the suite is DB-ready and broken migrations are caught in CI. Env: localhost `AZURE_POSTGRES_URL` (TLS check bypassed), `DB_REQUIRE_SSL=false`, throwaway Fernet `APP_ENCRYPTION_KEY`, no `SENTRY_DSN` (Sentry no-op). `requirements-test.txt` adds `pytest` (httpx/sqlalchemy/psycopg2/cryptography already in requirements.txt). **Note:** the whole suite (251 tests, verified green locally in a CI-like env) currently mocks `get_conn` — no test touches a real DB yet, so the Postgres service is future-proofing the ADR decision, not a present need. The migrate step is unverified locally (no Docker here) but the same DDL already applies to the live Azure Postgres._
 - [ ] `T030` · **[Medium]**   · Cache Gold data in Redis for multi-user performance
 
 ### 🤖 LLM Integration

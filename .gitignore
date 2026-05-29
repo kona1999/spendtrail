@@ -44,6 +44,7 @@ data/uploads_manifest.json
 data/sessions.json
 data/login_attempts.json
 data/category_overrides.csv
+data/users.json
 
 # Editor / OS
 .DS_Store
