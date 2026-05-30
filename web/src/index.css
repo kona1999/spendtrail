@@ -55,6 +55,7 @@ body {
 
 .btn {
   @apply inline-flex items-center justify-center px-4 py-2 rounded-lg text-sm font-medium transition-colors;
+  @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg;
 }
 .btn-primary { @apply btn bg-accent text-white hover:opacity-90; }
 .btn-ghost { @apply btn bg-transparent border border-border hover:bg-panel; }

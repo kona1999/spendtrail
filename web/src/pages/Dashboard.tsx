@@ -76,7 +76,13 @@ export default function Dashboard() {
     <div className="min-h-screen flex flex-col">
       <header className="border-b border-border px-6 py-3 flex items-center justify-between bg-panel/50 backdrop-blur">
         <div className="flex items-center gap-3">
-          <Brand />
+          <button
+            onClick={() => setActive("home")}
+            aria-label="SpendTrail — go to home"
+            className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            <Brand />
+          </button>
           <span className="text-xs text-muted px-2 py-0.5 border border-border rounded-full">
             React beta
           </span>
