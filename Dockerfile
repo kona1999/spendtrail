@@ -35,9 +35,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 
-# Install Python deps (layer-cached unless requirements.txt changes)
-COPY requirements.txt ./
-RUN pip install --no-cache-dir -r requirements.txt
+# Install Python deps (backend-only subset — no Streamlit/Plotly; see
+# requirements-prod.txt). Layer-cached unless that file changes.
+COPY requirements-prod.txt ./
+RUN pip install --no-cache-dir -r requirements-prod.txt
 
 # Copy application code
 COPY api/        ./api/
