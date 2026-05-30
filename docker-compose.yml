@@ -17,8 +17,6 @@
 #     APP_ENCRYPTION_KEY, SENTRY_DSN (optional)
 #   The AZURE_POSTGRES_URL is overridden below to point at the local db service.
 
-version: "3.9"
-
 services:
 
   db:
