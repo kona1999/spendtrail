@@ -19,5 +19,16 @@ export default defineConfig({
     // Output to web/dist — copied into the Docker image by the Dockerfile
     outDir: "dist",
     sourcemap: false,
+    rollupOptions: {
+      output: {
+        // Split rarely-changing vendor libs into their own chunks so they stay
+        // cached across app deploys (users only re-download the small app chunk
+        // when our code changes). Plotly is already its own lazy chunk.
+        manualChunks: {
+          "react-vendor": ["react", "react-dom", "react-router-dom"],
+          "data-vendor": ["@tanstack/react-query", "@supabase/supabase-js", "axios"],
+        },
+      },
+    },
   },
 });
