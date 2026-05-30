@@ -11,10 +11,10 @@
 |----------|-------|------|-----------|
 | Sprint 1 | 6     | 6    | 0         |
 | Sprint 2 | 10    | 10   | 0         |
-| Sprint 3 | 13    | 7    | 6         |
+| Sprint 3 | 13    | 8    | 5         |
 | Sprint 4 | 12    | 1    | 11        |
 | Backlog  | 1     | 0    | 1         |
-| **Total**| **42**| **23**| **19**    |
+| **Total**| **42**| **24**| **18**    |
 
 ---
 
@@ -99,8 +99,11 @@
 ### 🏗️ Infrastructure
 > ✅ **ADR 0001 accepted 2026-05-29** (`docs/adr/0001-deployment-and-ci.md`) — all 6 decisions locked. These are now UNBLOCKED. Recommended order: **T026 → T024 → T025**.
 
-- [ ] `T024` · **[High]**     · Containerize app with Docker
-  - _ADR D1+D2 decided: **single image**, FastAPI serves React `dist/` via `StaticFiles(html=True)`, deployed to **Azure App Service for Containers**. Impl note (from ADR): mount the API under an `/api` prefix in the prod build (client axios baseURL is `/api`; routers are at root in dev behind the Vite proxy) and mount StaticFiles last as the catch-all._
+- [x] `T024` · **[High]**     · Containerize app with Docker
+  - _ADR D1+D2 implemented: **single multi-stage image** (`Dockerfile`) — Stage 1 builds the React SPA (node:20), Stage 2 (python:3.11-slim, non-root) installs deps, copies the app + `web/dist`, and serves it. `api/main.py` gained a `RUN_MODE=prod` switch that prefixes all routers with `/api` and mounts `StaticFiles(html=True)` last as the catch-all; dev (no prefix, Vite serves the SPA) is unchanged. `ENV RUN_MODE=prod` is baked into the image so it's always the prod artifact. `docker-compose.yml` + `scripts/docker_smoke_test.sh` give a local Postgres-backed smoke test; `.env.docker.example` documents required secrets._
+  - _**Fixed 3 bugs in the WIP**: (1) CMD ran `python migrate.py` (the one-shot flat-file ETL) → now `python -m database.migrate` (the idempotent schema runner, matching CI); (2) `api/deps/auth.py` + `api/routes/goals.py` import from `dashboard/`, which `.dockerignore` excluded → would `ModuleNotFoundError` at startup; now the two non-UI modules (`supabase_client.py`, `goals_manager.py`) are let through and COPYd while the Streamlit UI stays out; (3) Dockerfile injected `VITE_API_BASE` but the frontend reads `VITE_API_URL` → renamed (Dockerfile + compose)._
+  - _Verified at the Python level (prod mode: 42 `/api` routes incl. `/api/health`, SPA mounted, `dashboard/` imports resolve; dev mode unchanged). **Not** built/run here — no Docker in this env. Run `bash scripts/docker_smoke_test.sh` on a Docker host to confirm the image build + container boot before T025._
+  - _Follow-up (deferred): `requirements.txt` still installs Streamlit, bloating the image; trim with a prod-only requirements at T025. Also relocate the two shared modules out of `dashboard/` to drop the legacy coupling._
 - [ ] `T025` · **[High]**     · Deploy on Azure App Service or GCP Cloud Run
   - _ADR D1/D4/D5 decided: **Azure App Service for Containers** (Postgres locality), secrets in **App Service Application Settings** (not CI/Key Vault yet), deploy via **manual `workflow_dispatch`**. First-time setup: create App Service, VNet to Postgres, set app settings, wire dispatch deploy, verify DNS + HTTPS._
 - [x] `T026` · **[High]**     · Setup CI/CD with GitHub Actions

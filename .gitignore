@@ -1,6 +1,7 @@
 # Secrets
 .env
 .env.local
+.env.docker        # docker-compose local secrets — never commit
 web/.env
 web/.env.local
 

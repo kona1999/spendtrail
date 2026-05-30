@@ -30,8 +30,8 @@
 *(Claude Code updates this block automatically after each completed task)*
 
 **Current sprint:** Sprint 3 — Features, Infrastructure & LLM (Sprint 2 fully done ✅)
-**Last completed (this session):** ✅ **T026 CI/CD** — `.github/workflows/test.yml` (pytest-only on `postgres:16` service container + migrate step per ADR 0001 D3). Suite verified green: **251 tests** (fully mocked DB; stale "96" note in T031 superseded). Earlier this session: T007 (React migration complete) + ADR 0001 accepted.
-**Up next:** **T024** (Containerize with Docker) — single image, FastAPI serves React `dist/` via `StaticFiles(html=True)`, target Azure App Service. ⚠️ ADR impl note: mount the API under an `/api` prefix in the prod build (client axios baseURL is `/api`; routers sit at root in dev behind the Vite proxy) and mount StaticFiles last as the catch-all. Then T025 (deploy).
+**Last completed:** ✅ **T024 Docker** — single multi-stage `Dockerfile` (node build → python:3.11-slim runtime, non-root) serving React `dist/` + API behind a `RUN_MODE=prod` `/api` prefix with `StaticFiles` catch-all last; `docker-compose.yml` + `scripts/docker_smoke_test.sh` for local smoke testing. Fixed 3 WIP bugs (wrong migrate cmd → `python -m database.migrate`; `dashboard/` imports excluded by `.dockerignore`; `VITE_API_BASE`→`VITE_API_URL`). Verified at Python level (prod/dev route wiring + `dashboard/` imports resolve); image build itself unverified (no Docker in env). Prior recent work: T026 CI/CD, T007 React migration, light-mode chart fix + Home launcher UI redesign.
+**Up next:** **T025** (Deploy to Azure App Service for Containers) — first build/run the image via `scripts/docker_smoke_test.sh` on a Docker host, then create the App Service, VNet to Postgres, set Application Settings (secrets), wire the `workflow_dispatch` deploy, verify DNS + HTTPS. After: T030 (Redis), then the LLM trio T032–T034.
 
 ---
 

@@ -1,0 +1,67 @@
+# docker-compose.yml — local smoke-test for the single-image prod build
+#
+# Usage:
+#   docker compose up --build          # build + start everything
+#   docker compose up --build -d       # detached
+#   docker compose down -v             # teardown + remove volumes
+#
+# What this gives you:
+#   - Ephemeral Postgres (same version as prod — 16)
+#   - The SpendTrail container built exactly as it will be in Azure
+#   - App accessible at http://localhost:8000
+#
+# Required before running:
+#   Copy .env.example → .env.docker and fill in:
+#     SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_JWT_SECRET
+#     AZURE_STORAGE_CONNECTION_STRING, AZURE_CONTAINER_NAME
+#     APP_ENCRYPTION_KEY, SENTRY_DSN (optional)
+#   The AZURE_POSTGRES_URL is overridden below to point at the local db service.
+
+version: "3.9"
+
+services:
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: spendtrail
+      POSTGRES_USER: spendtrail_app
+      POSTGRES_PASSWORD: local_dev_password
+    ports:
+      - "5433:5432"         # exposed on 5433 so it doesn't clash with local Postgres
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U spendtrail_app -d spendtrail"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        # Bake Supabase public vars into the React bundle at build time.
+        # These are NOT secret — they're the anon/public keys.
+        VITE_SUPABASE_URL: ${SUPABASE_URL}
+        VITE_SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY}
+        VITE_API_URL: /api
+    env_file:
+      - .env.docker           # create from .env.example; see comment above
+    environment:
+      # Override the DB URL to point at the compose db service
+      AZURE_POSTGRES_URL: postgresql://spendtrail_app:local_dev_password@db:5432/spendtrail
+      DB_REQUIRE_SSL: "false"   # private compose network — no TLS needed
+      ENFORCE_HTTPS: "false"
+      LOG_FORMAT: console
+      API_CORS_ORIGINS: "*"
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: on-failure
+
+volumes:
+  pg_data:

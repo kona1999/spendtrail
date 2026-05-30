@@ -1,0 +1,45 @@
+# ── Python ──────────────────────────────────────────────────
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+htmlcov/
+.coverage
+
+# ── Node ────────────────────────────────────────────────────
+web/node_modules/
+web/.vite/
+
+# ── Data / secrets ──────────────────────────────────────────
+data/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# ── Streamlit UI (not shipped in the container) ─────────────
+# Exclude the Streamlit app, but let through the two non-UI modules the API
+# still imports (Dockerfile COPYs them explicitly).
+dashboard/**
+!dashboard/supabase_client.py
+!dashboard/goals_manager.py
+.streamlit/
+
+# ── Dev / editor ────────────────────────────────────────────
+.git/
+.github/
+.claude/
+docs/
+tests/
+board/
+scripts/
+*.md
+!requirements.txt
+
+# ── OS ──────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
