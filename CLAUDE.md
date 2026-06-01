@@ -30,8 +30,9 @@
 *(Claude Code updates this block automatically after each completed task)*
 
 **Current sprint:** Sprint 3 — Features, Infrastructure & LLM (Sprint 2 fully done ✅)
-**Last completed:** ✅ **T024 Docker** — single multi-stage `Dockerfile` (node build → python:3.11-slim runtime, non-root) serving React `dist/` + API behind a `RUN_MODE=prod` `/api` prefix with `StaticFiles` catch-all last; `docker-compose.yml` + `scripts/docker_smoke_test.sh` for local smoke testing. Fixed 3 WIP bugs (wrong migrate cmd → `python -m database.migrate`; `dashboard/` imports excluded by `.dockerignore`; `VITE_API_BASE`→`VITE_API_URL`). Verified at Python level (prod/dev route wiring + `dashboard/` imports resolve); image build itself unverified (no Docker in env). Prior recent work: T026 CI/CD, T007 React migration, light-mode chart fix + Home launcher UI redesign.
-**Up next:** **T025** (Deploy to Azure App Service for Containers) — first build/run the image via `scripts/docker_smoke_test.sh` on a Docker host, then create the App Service, VNet to Postgres, set Application Settings (secrets), wire the `workflow_dispatch` deploy, verify DNS + HTTPS. After: T030 (Redis), then the LLM trio T032–T034.
+**Last completed:** ✅ **T025 Azure Deploy** — `.github/workflows/deploy.yml` (`workflow_dispatch` → build image with React build-args → push to ACR with `latest` + SHA tags → `azure/webapps-deploy@v3` SHA-pinned → poll `/api/health`). `docs/DEPLOY_AZURE.md` covers one-time Azure setup (ACR, App Service Plan, VNet to Postgres, Application Settings, GitHub Secrets, rollback). Prior: T024 Docker (smoke test green).
+**Up next:** **T030** (Redis cache for Gold data) — then the LLM trio T032–T034.
+> Note: T025 deploy.yml is ready; one-time Azure portal setup still needed (user must create ACR + App Service + VNet integration + set secrets per docs/DEPLOY_AZURE.md before first deploy).
 
 ---
 

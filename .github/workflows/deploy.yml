@@ -1,0 +1,115 @@
+name: deploy
+
+# Manual deploy to Azure App Service for Containers (ADR 0001, D5).
+# Trigger: GitHub UI → Actions → deploy → Run workflow → production.
+#
+# What this does:
+#   1. Builds the single Docker image (Node 20 SPA + Python 3.11 API).
+#   2. Pushes two tags to ACR: `latest` and `<git-sha>` (for rollback).
+#   3. Deploys the sha-pinned image to Azure App Service.
+#
+# Required GitHub Secrets (Settings → Secrets → Actions):
+#   ACR_LOGIN_SERVER       e.g. spendtrailacr.azurecr.io
+#   ACR_USERNAME           ACR admin username (portal → ACR → Access keys)
+#   ACR_PASSWORD           ACR admin password (same page)
+#   AZURE_CREDENTIALS      Service principal JSON — see docs/DEPLOY_AZURE.md
+#   AZURE_APP_SERVICE_NAME App Service name, e.g. spendtrail-app
+#   AZURE_RESOURCE_GROUP   Resource group, e.g. spendtrail-rg
+#   VITE_SUPABASE_URL      Supabase project URL (baked into React bundle)
+#   VITE_SUPABASE_ANON_KEY Supabase anon key  (baked into React bundle)
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target environment"
+        required: true
+        default: "production"
+        type: choice
+        options:
+          - production
+
+jobs:
+  build-and-deploy:
+    name: Build → Push → Deploy
+    runs-on: ubuntu-latest
+    environment: production
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # ── Docker setup ──────────────────────────────────────────────────
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Azure Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ secrets.ACR_LOGIN_SERVER }}
+          username: ${{ secrets.ACR_USERNAME }}
+          password: ${{ secrets.ACR_PASSWORD }}
+
+      # ── Build & push ──────────────────────────────────────────────────
+      # Tag with both `latest` (for App Service's continuous deployment
+      # webhook if ever enabled) and the exact SHA (for explicit rollback).
+      - name: Build and push image to ACR
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ secrets.ACR_LOGIN_SERVER }}/spendtrail:latest
+            ${{ secrets.ACR_LOGIN_SERVER }}/spendtrail:${{ github.sha }}
+          build-args: |
+            VITE_SUPABASE_URL=${{ secrets.VITE_SUPABASE_URL }}
+            VITE_SUPABASE_ANON_KEY=${{ secrets.VITE_SUPABASE_ANON_KEY }}
+            VITE_API_URL=/api
+          # Layer cache backed by GitHub Actions cache — cuts build ~60 s on
+          # unchanged deps (node_modules + pip packages).
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # ── Azure deploy ──────────────────────────────────────────────────
+      - name: Log in to Azure
+        uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      # Pin to the SHA-tagged image so the deployed version is always
+      # traceable to a specific commit. `latest` is only a convenience
+      # alias — it should never be the actual deploy target.
+      - name: Deploy to App Service
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ secrets.AZURE_APP_SERVICE_NAME }}
+          images: ${{ secrets.ACR_LOGIN_SERVER }}/spendtrail:${{ github.sha }}
+
+      # ── Post-deploy health check ──────────────────────────────────────
+      - name: Verify /api/health
+        run: |
+          APP_URL="https://${{ secrets.AZURE_APP_SERVICE_NAME }}.azurewebsites.net"
+          echo "Checking ${APP_URL}/api/health …"
+          for i in $(seq 1 15); do
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" "${APP_URL}/api/health" || true)
+            if [ "$STATUS" = "200" ]; then
+              echo "✅ /api/health → 200 OK  (attempt $i)"
+              exit 0
+            fi
+            echo "  attempt $i — got $STATUS, retrying in 10s…"
+            sleep 10
+          done
+          echo "❌ Health check failed after 15 attempts."
+          exit 1
+
+      - name: Summary
+        if: success()
+        run: |
+          echo "### Deploy complete 🚀" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "| | |" >> $GITHUB_STEP_SUMMARY
+          echo "|---|---|" >> $GITHUB_STEP_SUMMARY
+          echo "| **Image** | \`${{ secrets.ACR_LOGIN_SERVER }}/spendtrail:${{ github.sha }}\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| **App Service** | ${{ secrets.AZURE_APP_SERVICE_NAME }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| **URL** | https://${{ secrets.AZURE_APP_SERVICE_NAME }}.azurewebsites.net |" >> $GITHUB_STEP_SUMMARY
+          echo "| **Commit** | ${{ github.sha }} |" >> $GITHUB_STEP_SUMMARY

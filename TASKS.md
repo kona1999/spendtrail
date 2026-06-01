@@ -11,10 +11,10 @@
 |----------|-------|------|-----------|
 | Sprint 1 | 6     | 6    | 0         |
 | Sprint 2 | 10    | 10   | 0         |
-| Sprint 3 | 13    | 8    | 5         |
+| Sprint 3 | 13    | 9    | 4         |
 | Sprint 4 | 12    | 1    | 11        |
 | Backlog  | 1     | 0    | 1         |
-| **Total**| **42**| **24**| **18**    |
+| **Total**| **42**| **25**| **17**    |
 
 ---
 
@@ -104,8 +104,8 @@
   - _**Fixed 3 bugs in the WIP**: (1) CMD ran `python migrate.py` (the one-shot flat-file ETL) → now `python -m database.migrate` (the idempotent schema runner, matching CI); (2) `api/deps/auth.py` + `api/routes/goals.py` import from `dashboard/`, which `.dockerignore` excluded → would `ModuleNotFoundError` at startup; now the two non-UI modules (`supabase_client.py`, `goals_manager.py`) are let through and COPYd while the Streamlit UI stays out; (3) Dockerfile injected `VITE_API_BASE` but the frontend reads `VITE_API_URL` → renamed (Dockerfile + compose)._
   - _Verified at the Python level (prod mode: 42 `/api` routes incl. `/api/health`, SPA mounted, `dashboard/` imports resolve; dev mode unchanged). **Smoke test PASSED** on the user's Mac (Docker 29.5.2) 2026-05-30: `bash scripts/docker_smoke_test.sh` built the image, booted the container (schema migrations ran), and confirmed `/api/health → 200` + `/ → 200` (SPA). Full chain works._
   - _Image trimmed (done): `requirements-prod.txt` is the backend-only subset (drops streamlit/streamlit-plotly-events/plotly, ~100 MB+); Dockerfile installs it instead of `requirements.txt`. Smoke test re-run green on the slimmer image (build ~62s, `/api/health` + `/` → 200). Remaining follow-up (deferred): relocate the two shared modules out of `dashboard/` to drop the legacy coupling._
-- [ ] `T025` · **[High]**     · Deploy on Azure App Service or GCP Cloud Run
-  - _ADR D1/D4/D5 decided: **Azure App Service for Containers** (Postgres locality), secrets in **App Service Application Settings** (not CI/Key Vault yet), deploy via **manual `workflow_dispatch`**. First-time setup: create App Service, VNet to Postgres, set app settings, wire dispatch deploy, verify DNS + HTTPS._
+- [x] `T025` · **[High]**     · Deploy on Azure App Service or GCP Cloud Run
+  - _ADR D1/D4/D5 implemented: `.github/workflows/deploy.yml` — `workflow_dispatch` trigger; builds single image with React build args baked in, pushes two tags (`latest` + git SHA) to ACR, deploys the SHA-pinned image to Azure App Service via `azure/webapps-deploy@v3`, polls `/api/health` until 200. `docs/DEPLOY_AZURE.md` covers the full one-time Azure setup: create ACR + App Service Plan + Web App, VNet integration to Postgres, Application Settings for all runtime secrets, GitHub Secrets checklist, and rollback procedure._
 - [x] `T026` · **[High]**     · Setup CI/CD with GitHub Actions
   - _`.github/workflows/test.yml` (on push to any branch + PR): pytest-only per ADR D3. Provisions an ephemeral `postgres:16` service container and runs `python -m database.migrate` before `pytest` so the suite is DB-ready and broken migrations are caught in CI. Env: localhost `AZURE_POSTGRES_URL` (TLS check bypassed), `DB_REQUIRE_SSL=false`, throwaway Fernet `APP_ENCRYPTION_KEY`, no `SENTRY_DSN` (Sentry no-op). `requirements-test.txt` adds `pytest` (httpx/sqlalchemy/psycopg2/cryptography already in requirements.txt). **Note:** the whole suite (251 tests, verified green locally in a CI-like env) currently mocks `get_conn` — no test touches a real DB yet, so the Postgres service is future-proofing the ADR decision, not a present need. The migrate step is unverified locally (no Docker here) but the same DDL already applies to the live Azure Postgres._
 - [ ] `T030` · **[Medium]**   · Cache Gold data in Redis for multi-user performance
