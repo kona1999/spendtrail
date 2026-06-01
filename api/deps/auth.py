@@ -4,16 +4,10 @@ Supabase JWT auth dependency.
 Validates the bearer token by calling Supabase's GoTrue `get_user(token)`
 endpoint (which verifies signature + expiry server-side), then resolves
 the internal users.id used by all downstream tables and RLS policies.
-
-Falls back to local JWT signature verification when SUPABASE_JWT_SECRET
-is set — useful when the API runs in environments where the Supabase
-HTTP endpoint is unreachable (or to cut a network hop per request).
 """
 
-import os
 from functools import lru_cache
 
-import jwt
 from fastapi import Depends, Header, HTTPException, status
 from sqlalchemy import text
 from structlog.contextvars import bind_contextvars
@@ -68,17 +62,12 @@ def _internal_user_id_for(sb_user_id: str, email: str) -> str | None:
 
 
 def _verify_token(token: str) -> dict:
-    """Return decoded claims dict {sub, email, ...} or raise APIError."""
-    secret = os.getenv("SUPABASE_JWT_SECRET")
-    if secret:
-        try:
-            return jwt.decode(
-                token, secret, algorithms=["HS256"], audience="authenticated"
-            )
-        except jwt.PyJWTError as exc:
-            raise APIError(status.HTTP_401_UNAUTHORIZED, f"Invalid token: {exc}", code="invalid_token")
+    """Return decoded claims dict {sub, email, ...} or raise APIError.
 
-    # Network-verified path: ask Supabase to validate the bearer token.
+    Supabase rotated JWT signing from HS256 (shared secret) to ECC P-256
+    asymmetric keys. Network verification via get_user() handles any algorithm
+    Supabase uses and is the only supported path going forward.
+    """
     try:
         sb = get_supabase()
         res = sb.auth.get_user(token)
