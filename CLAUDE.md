@@ -30,8 +30,8 @@
 *(Claude Code updates this block automatically after each completed task)*
 
 **Current sprint:** Sprint 3 — Features, Infrastructure & LLM (Sprint 2 fully done ✅)
-**Last completed:** ✅ **T032–T034 Ask AI** — `pipeline/llm_analyst.py` builds Gold-layer context (monthly totals, categories, merchants, 3-month pivot) and calls `claude-sonnet-4-6`; `api/routes/ai.py` exposes `POST /ai/chat`; `AskAITab.tsx` chat UI with starter prompts, bubbles, auto-scroll. Deployed and live. `ANTHROPIC_API_KEY` set in App Service.
-**Up next:** **T030** (Redis cache for Gold data). Sprint 3 only has T030 remaining. After: Sprint 4 (compliance, monetization, advanced LLM).
+**Last completed:** ✅ **T036 Token cost controls** — migration 006 `ai_usage` table; `ai_usage_repo.py` (per-model pricing, compute_cost, record_usage, monthly_usage aggregate, `AI_MONTHLY_TOKEN_CAP` default 500k); `llm_analyst.chat()` returns `ChatResult` w/ token counts; `api/routes/ai.py` enforces cap (429), records usage, `GET /ai/usage`; `AskAITab.tsx` usage footer. 266 tests pass. Migration live. Prior: T032–T034 Ask AI.
+**Up next:** **T030** (Redis cache for Gold data — Sprint 3's last task, infra; deferrable until multi-user load). Sprint 4 remaining: compliance (T011–T013), monetization (T037–T039), RAG (T035), testing (T041–T042).
 
 ---
 
