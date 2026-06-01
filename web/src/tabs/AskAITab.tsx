@@ -118,9 +118,11 @@ export default function AskAITab() {
               </div>
             )}
             {mutation.isError && (
-              <div className="flex items-center gap-2 text-danger text-sm px-2">
-                <AlertCircle className="w-4 h-4 shrink-0" aria-hidden />
-                Something went wrong. Try again.
+              <div className="flex items-start gap-2 text-danger text-sm px-2">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden />
+                <span>
+                  {(mutation.error as any)?.response?.data?.detail ?? "Something went wrong. Try again."}
+                </span>
               </div>
             )}
             <div ref={bottomRef} />

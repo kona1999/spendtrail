@@ -5,6 +5,7 @@ and calls Claude to answer user questions about their spending.
 
 import os
 
+import anthropic
 from anthropic import Anthropic
 
 from database.connection import get_conn
@@ -111,10 +112,25 @@ def chat(user_id: str, message: str, history: list[Message]) -> str:
 
     messages: list[Message] = list(history) + [{"role": "user", "content": message}]
 
-    response = _get_client().messages.create(
-        model="claude-sonnet-4-6",
-        max_tokens=1024,
-        system=system,
-        messages=messages,
-    )
+    try:
+        response = _get_client().messages.create(
+            model="claude-sonnet-4-6",
+            max_tokens=1024,
+            system=system,
+            messages=messages,
+        )
+    except anthropic.AuthenticationError:
+        raise RuntimeError("Invalid Anthropic API key. Check ANTHROPIC_API_KEY in App Service settings.")
+    except anthropic.PermissionDeniedError as exc:
+        raise RuntimeError(f"Anthropic API access denied: {exc}")
+    except anthropic.BadRequestError as exc:
+        # Surfaces billing errors clearly (low credit balance, etc.)
+        msg = str(exc)
+        if "credit balance" in msg.lower():
+            raise RuntimeError("Anthropic credit balance is too low. Add credits at console.anthropic.com → Plans & Billing.")
+        raise RuntimeError(f"Anthropic request error: {exc}")
+    except anthropic.RateLimitError:
+        raise RuntimeError("Anthropic rate limit hit. Please try again in a moment.")
+    except anthropic.APIError as exc:
+        raise RuntimeError(f"Anthropic API error: {exc}")
     return response.content[0].text

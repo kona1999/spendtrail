@@ -33,4 +33,6 @@ def ai_chat(
         reply = chat(user_id, req.message, req.history)
     except RuntimeError as exc:
         raise APIError(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc), code="ai_unavailable")
+    except Exception as exc:
+        raise APIError(status.HTTP_500_INTERNAL_SERVER_ERROR, f"Unexpected error: {exc}", code="ai_error")
     return ChatResponse(reply=reply)
