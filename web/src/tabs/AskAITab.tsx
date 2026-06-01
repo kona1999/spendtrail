@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import { Send, Bot, User, Loader2, AlertCircle } from "lucide-react";
@@ -6,11 +6,62 @@ import { Send, Bot, User, Loader2, AlertCircle } from "lucide-react";
 type Role = "user" | "assistant";
 interface Message { role: Role; content: string }
 
-interface ChatResponse { reply: string }
+interface UsageInfo {
+  requests: number;
+  input_tokens: number;
+  output_tokens: number;
+  total_tokens: number;
+  cost_usd: number;
+  token_cap: number;
+  cap_enabled: boolean;
+  remaining: number | null;
+  over_cap: boolean;
+}
 
-async function sendChat(message: string, history: Message[]): Promise<string> {
+interface ChatResponse { reply: string; usage: UsageInfo }
+
+async function sendChat(
+  message: string,
+  history: Message[],
+): Promise<ChatResponse> {
   const { data } = await api.post<ChatResponse>("/ai/chat", { message, history });
-  return data.reply;
+  return data;
+}
+
+async function fetchUsage(): Promise<UsageInfo> {
+  const { data } = await api.get<UsageInfo>("/ai/usage");
+  return data;
+}
+
+/** Compact "12,400 / 500,000 tokens this month · $0.04" footer. */
+function UsageFooter({ usage }: { usage: UsageInfo }) {
+  const pct = usage.cap_enabled && usage.token_cap > 0
+    ? Math.min(100, (usage.total_tokens / usage.token_cap) * 100)
+    : 0;
+  const near = pct >= 80;
+  return (
+    <div className="text-xs text-muted flex items-center gap-2 mb-2 px-1">
+      <span className="tabular-nums">
+        {usage.total_tokens.toLocaleString()}
+        {usage.cap_enabled && ` / ${usage.token_cap.toLocaleString()}`} tokens this month
+      </span>
+      <span aria-hidden>·</span>
+      <span className="tabular-nums">${usage.cost_usd.toFixed(4)}</span>
+      {usage.cap_enabled && (
+        <span
+          className="ml-auto h-1.5 w-24 rounded-full bg-border overflow-hidden"
+          role="progressbar"
+          aria-valuenow={Math.round(pct)}
+          aria-label="Monthly token usage"
+        >
+          <span
+            className={`block h-full ${near ? "bg-danger" : "bg-accent"}`}
+            style={{ width: `${pct}%` }}
+          />
+        </span>
+      )}
+    </div>
+  );
 }
 
 function MessageBubble({ msg }: { msg: Message }) {
@@ -49,18 +100,25 @@ const STARTERS = [
 export default function AskAITab() {
   const [history, setHistory] = useState<Message[]>([]);
   const [input, setInput] = useState("");
+  const [usage, setUsage] = useState<UsageInfo | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+
+  // Load current-month usage on mount so the footer shows before any chat.
+  useEffect(() => {
+    fetchUsage().then(setUsage).catch(() => {});
+  }, []);
 
   const mutation = useMutation({
     mutationFn: ({ message, history }: { message: string; history: Message[] }) =>
       sendChat(message, history),
-    onSuccess: (reply, { message, history }) => {
+    onSuccess: (res, { message, history }) => {
       const updated: Message[] = [
         ...history,
         { role: "user", content: message },
-        { role: "assistant", content: reply },
+        { role: "assistant", content: res.reply },
       ];
       setHistory(updated);
+      setUsage(res.usage);
       setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 50);
     },
   });
@@ -132,6 +190,7 @@ export default function AskAITab() {
 
       {/* Input */}
       <div className="border-t border-border pt-4">
+        {usage && <UsageFooter usage={usage} />}
         <form
           onSubmit={(e) => { e.preventDefault(); submit(input); }}
           className="flex gap-2"

@@ -1,13 +1,19 @@
 """
 /ai — LLM-powered financial Q&A backed by the user's Gold layer.
+
+Token usage is tracked per user (T036): every call records input/output tokens
+and the computed USD cost into ai_usage. A per-user monthly token cap
+(AI_MONTHLY_TOKEN_CAP) is enforced before each call — when exceeded, the
+endpoint returns 429 instead of spending more.
 """
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel
 
 from api.deps.auth import current_user_id
 from api.errors import APIError
-from fastapi import status
+from database.connection import get_conn
+from database.repos import ai_usage_repo
 from pipeline.llm_analyst import Message, chat
 
 router = APIRouter(prefix="/ai", tags=["ai"])
@@ -18,8 +24,21 @@ class ChatRequest(BaseModel):
     history: list[Message] = []
 
 
+class UsageInfo(BaseModel):
+    requests: int
+    input_tokens: int
+    output_tokens: int
+    total_tokens: int
+    cost_usd: float
+    token_cap: int
+    cap_enabled: bool
+    remaining: int | None
+    over_cap: bool
+
+
 class ChatResponse(BaseModel):
     reply: str
+    usage: UsageInfo
 
 
 @router.post("/chat")
@@ -29,10 +48,42 @@ def ai_chat(
 ) -> ChatResponse:
     if not req.message.strip():
         raise APIError(status.HTTP_422_UNPROCESSABLE_ENTITY, "Message cannot be empty", code="empty_message")
+
+    # Enforce the monthly token cap before spending anything.
+    with get_conn(user_id) as conn:
+        usage = ai_usage_repo.monthly_usage(conn, user_id)
+    if usage["over_cap"]:
+        raise APIError(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            f"Monthly AI token limit reached ({usage['total_tokens']:,}/{usage['token_cap']:,}). "
+            f"Resets at the start of next month.",
+            code="ai_quota_exceeded",
+        )
+
     try:
-        reply = chat(user_id, req.message, req.history)
+        result = chat(user_id, req.message, req.history)
     except RuntimeError as exc:
         raise APIError(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc), code="ai_unavailable")
     except Exception as exc:
         raise APIError(status.HTTP_500_INTERNAL_SERVER_ERROR, f"Unexpected error: {exc}", code="ai_error")
-    return ChatResponse(reply=reply)
+
+    # Record usage and return the refreshed monthly totals.
+    with get_conn(user_id) as conn:
+        ai_usage_repo.record_usage(
+            conn,
+            user_id=user_id,
+            model=result.model,
+            input_tokens=result.input_tokens,
+            output_tokens=result.output_tokens,
+        )
+        fresh = ai_usage_repo.monthly_usage(conn, user_id)
+
+    return ChatResponse(reply=result.reply, usage=UsageInfo(**fresh))
+
+
+@router.get("/usage")
+def ai_usage(user_id: str = Depends(current_user_id)) -> UsageInfo:
+    """Current-month token usage + cost for the authenticated user."""
+    with get_conn(user_id) as conn:
+        usage = ai_usage_repo.monthly_usage(conn, user_id)
+    return UsageInfo(**usage)

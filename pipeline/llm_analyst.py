@@ -4,6 +4,7 @@ and calls Claude to answer user questions about their spending.
 """
 
 import os
+from dataclasses import dataclass
 
 import anthropic
 from anthropic import Anthropic
@@ -11,7 +12,18 @@ from anthropic import Anthropic
 from database.connection import get_conn
 from database.repos import transaction_repo
 
+_MODEL = "claude-sonnet-4-6"
+
 _client: Anthropic | None = None
+
+
+@dataclass
+class ChatResult:
+    """Claude's reply plus the token accounting for the call (T036)."""
+    reply: str
+    model: str
+    input_tokens: int
+    output_tokens: int
 
 
 def _get_client() -> Anthropic:
@@ -100,11 +112,11 @@ def _build_context(user_id: str) -> str:
 Message = dict[str, str]
 
 
-def chat(user_id: str, message: str, history: list[Message]) -> str:
+def chat(user_id: str, message: str, history: list[Message]) -> ChatResult:
     """
     Send a message to Claude with the user's Gold-layer context prepended.
     `history` is the prior conversation (alternating user/assistant turns).
-    Returns the assistant's reply as a plain string.
+    Returns a ChatResult (reply + token counts) so the caller can record usage.
     """
     context = _build_context(user_id)
 
@@ -114,7 +126,7 @@ def chat(user_id: str, message: str, history: list[Message]) -> str:
 
     try:
         response = _get_client().messages.create(
-            model="claude-sonnet-4-6",
+            model=_MODEL,
             max_tokens=1024,
             system=system,
             messages=messages,
@@ -133,4 +145,10 @@ def chat(user_id: str, message: str, history: list[Message]) -> str:
         raise RuntimeError("Anthropic rate limit hit. Please try again in a moment.")
     except anthropic.APIError as exc:
         raise RuntimeError(f"Anthropic API error: {exc}")
-    return response.content[0].text
+
+    return ChatResult(
+        reply=response.content[0].text,
+        model=_MODEL,
+        input_tokens=response.usage.input_tokens,
+        output_tokens=response.usage.output_tokens,
+    )

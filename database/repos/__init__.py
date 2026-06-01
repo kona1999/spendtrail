@@ -9,6 +9,7 @@ from database.repos import (
     account_repo,
     debt_repo,
     subscription_repo,
+    ai_usage_repo,
 )
 
 __all__ = [
@@ -22,4 +23,5 @@ __all__ = [
     "account_repo",
     "debt_repo",
     "subscription_repo",
+    "ai_usage_repo",
 ]
