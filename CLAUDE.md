@@ -30,9 +30,8 @@
 *(Claude Code updates this block automatically after each completed task)*
 
 **Current sprint:** Sprint 3 — Features, Infrastructure & LLM (Sprint 2 fully done ✅)
-**Last completed:** ✅ **T025 Azure Deploy** — `.github/workflows/deploy.yml` (`workflow_dispatch` → build image with React build-args → push to ACR with `latest` + SHA tags → `azure/webapps-deploy@v3` SHA-pinned → poll `/api/health`). `docs/DEPLOY_AZURE.md` covers one-time Azure setup (ACR, App Service Plan, VNet to Postgres, Application Settings, GitHub Secrets, rollback). Prior: T024 Docker (smoke test green).
-**Up next:** **T030** (Redis cache for Gold data) — then the LLM trio T032–T034.
-> Note: T025 deploy.yml is ready; one-time Azure portal setup still needed (user must create ACR + App Service + VNet integration + set secrets per docs/DEPLOY_AZURE.md before first deploy).
+**Last completed:** ✅ **T032–T034 Ask AI** — `pipeline/llm_analyst.py` builds Gold-layer context (monthly totals, categories, merchants, 3-month pivot) and calls `claude-sonnet-4-6`; `api/routes/ai.py` exposes `POST /ai/chat`; `AskAITab.tsx` chat UI with starter prompts, bubbles, auto-scroll. Deployed and live. `ANTHROPIC_API_KEY` set in App Service.
+**Up next:** **T030** (Redis cache for Gold data). Sprint 3 only has T030 remaining. After: Sprint 4 (compliance, monetization, advanced LLM).
 
 ---
 

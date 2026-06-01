@@ -11,10 +11,10 @@
 |----------|-------|------|-----------|
 | Sprint 1 | 6     | 6    | 0         |
 | Sprint 2 | 10    | 10   | 0         |
-| Sprint 3 | 13    | 9    | 4         |
+| Sprint 3 | 13    | 12   | 1         |
 | Sprint 4 | 12    | 1    | 11        |
 | Backlog  | 1     | 0    | 1         |
-| **Total**| **42**| **25**| **17**    |
+| **Total**| **42**| **28**| **14**    |
 
 ---
 
@@ -111,9 +111,12 @@
 - [ ] `T030` · **[Medium]**   · Cache Gold data in Redis for multi-user performance
 
 ### 🤖 LLM Integration
-- [ ] `T032` · **[High]**     · Integrate Claude API — install anthropic SDK
-- [ ] `T033` · **[High]**     · Build llm_analyst.py — context builder from Gold layer
-- [ ] `T034` · **[High]**     · Add Ask AI chat tab to dashboard
+- [x] `T032` · **[High]**     · Integrate Claude API — install anthropic SDK
+  - _`anthropic>=0.40` added to requirements.txt + requirements-prod.txt. `ANTHROPIC_API_KEY` set in App Service Application Settings._
+- [x] `T033` · **[High]**     · Build llm_analyst.py — context builder from Gold layer
+  - _`pipeline/llm_analyst.py`: loads monthly_totals, category_totals, top_merchants, monthly_summary from DB via transaction_repo; builds compact Markdown context (last 6 months totals, top-10 categories, top-10 merchants, 3-month category pivot); calls claude-sonnet-4-6 with finance-analyst system prompt. Returns reply string._
+- [x] `T034` · **[High]**     · Add Ask AI chat tab to dashboard
+  - _`api/routes/ai.py`: POST /ai/chat (message + history → reply). `web/src/tabs/AskAITab.tsx`: chat UI with message bubbles, 4 starter prompts, loading/error states, auto-scroll. "Ask AI" card added to HomeLauncher core panels._
 
 ---
 
