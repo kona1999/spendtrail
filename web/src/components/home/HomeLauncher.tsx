@@ -13,6 +13,7 @@ import {
   Repeat,
   HeartPulse,
   Trophy,
+  Bot,
   ChevronLeft,
   ChevronRight,
   ArrowUpRight,
@@ -37,6 +38,7 @@ const CORE_PANELS: Panel[] = [
   { key: "overview", Icon: BarChart3, title: "Overview", desc: "Spending charts & top merchants" },
   { key: "budget", Icon: Target, title: "Budget", desc: "Budget vs actual by category" },
   { key: "tx", Icon: Receipt, title: "Transactions", desc: "Browse & search every transaction" },
+  { key: "ai", Icon: Bot, title: "Ask AI", desc: "Chat with Claude about your spending" },
 ];
 
 // Reports & insights — the remaining sections.

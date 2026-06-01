@@ -1,0 +1,120 @@
+"""
+LLM analyst — builds a compact financial context from the Gold layer
+and calls Claude to answer user questions about their spending.
+"""
+
+import os
+
+from anthropic import Anthropic
+
+from database.connection import get_conn
+from database.repos import transaction_repo
+
+_client: Anthropic | None = None
+
+
+def _get_client() -> Anthropic:
+    global _client
+    if _client is None:
+        api_key = os.getenv("ANTHROPIC_API_KEY")
+        if not api_key:
+            raise RuntimeError("ANTHROPIC_API_KEY is not set")
+        _client = Anthropic(api_key=api_key)
+    return _client
+
+
+_SYSTEM = """\
+You are SpendTrail's personal finance AI analyst. You have access to the user's \
+real spending data from their connected bank accounts (amounts are in their local currency).
+
+Be concise, specific, and actionable. Reference actual numbers from the data. \
+Do not repeat raw tables back — interpret them and give insight. \
+If data is missing or sparse, say so rather than making things up.\
+"""
+
+
+def _build_context(user_id: str) -> str:
+    """Load Gold views and format as a compact Markdown context block."""
+    with get_conn(user_id) as conn:
+        monthly_totals  = transaction_repo.get_monthly_totals(conn)
+        category_totals = transaction_repo.get_category_totals(conn)
+        top_merchants   = transaction_repo.get_top_merchants(conn)
+        monthly_summary = transaction_repo.get_monthly_summary(conn)
+
+    if monthly_totals.empty and category_totals.empty:
+        return "No financial data available yet."
+
+    parts: list[str] = []
+
+    # Monthly totals — last 6 months
+    if not monthly_totals.empty:
+        recent = monthly_totals.tail(6)
+        parts.append("### Monthly Totals (last 6 months)")
+        parts.append("Month | Expenses | Income | Net")
+        parts.append("------|----------|--------|----")
+        for _, r in recent.iterrows():
+            net = float(r.get("income", 0)) - float(r.get("debit", 0))
+            sign = "+" if net >= 0 else ""
+            parts.append(
+                f"{r['year_month']} | {float(r['debit']):.0f} | "
+                f"{float(r.get('income', 0)):.0f} | {sign}{net:.0f}"
+            )
+
+    # All-time category totals — top 10
+    if not category_totals.empty:
+        parts.append("\n### All-Time Spending by Category (top 10)")
+        for _, r in category_totals.head(10).iterrows():
+            parts.append(f"- {r['category']}: {float(r['total_spend']):.0f}")
+
+    # Top merchants — top 10
+    if not top_merchants.empty:
+        parts.append("\n### Top Merchants")
+        for _, r in top_merchants.head(10).iterrows():
+            parts.append(
+                f"- {r['description']}: {float(r['total_spend']):.0f} "
+                f"({int(r['transaction_count'])} txns)"
+            )
+
+    # Recent monthly breakdown by category (last 3 months, top 5 categories)
+    if not monthly_summary.empty and not category_totals.empty:
+        recent_months = sorted(monthly_summary["year_month"].unique())[-3:]
+        top_cats = category_totals.head(5)["category"].tolist()
+        subset = monthly_summary[
+            monthly_summary["year_month"].isin(recent_months) &
+            monthly_summary["category"].isin(top_cats)
+        ]
+        if not subset.empty:
+            pivot = subset.pivot_table(
+                index="category", columns="year_month",
+                values="total_spend", fill_value=0,
+                aggfunc="sum",
+            ).round(0).astype(int)
+            parts.append("\n### Category Breakdown (last 3 months, top 5 categories)")
+            parts.append(pivot.to_string())
+
+    return "\n".join(parts)
+
+
+# Message shape matches the Anthropic SDK: {"role": "user"|"assistant", "content": str}
+Message = dict[str, str]
+
+
+def chat(user_id: str, message: str, history: list[Message]) -> str:
+    """
+    Send a message to Claude with the user's Gold-layer context prepended.
+    `history` is the prior conversation (alternating user/assistant turns).
+    Returns the assistant's reply as a plain string.
+    """
+    context = _build_context(user_id)
+
+    system = _SYSTEM + f"\n\n### User's Financial Data\n\n{context}"
+
+    messages: list[Message] = list(history) + [{"role": "user", "content": message}]
+
+    response = _get_client().messages.create(
+        model="claude-sonnet-4-6",
+        max_tokens=1024,
+        system=system,
+        messages=messages,
+    )
+    return response.content[0].text
