@@ -12,9 +12,9 @@
 | Sprint 1 | 6     | 6    | 0         |
 | Sprint 2 | 10    | 10   | 0         |
 | Sprint 3 | 13    | 12   | 1         |
-| Sprint 4 | 12    | 6    | 6         |
+| Sprint 4 | 12    | 7    | 5         |
 | Backlog  | 1     | 0    | 1         |
-| **Total**| **42**| **33**| **9**     |
+| **Total**| **42**| **34**| **8**     |
 
 ---
 
@@ -147,7 +147,8 @@
 - [ ] `T039` · **[Medium]**   · Build marketing landing page
 
 ### 🧪 Testing
-- [ ] `T041` · **[High]**     · Integration tests — API and DB round trips
+- [x] `T041` · **[High]**     · Integration tests — API and DB round trips
+  - _First real-DB test layer (prior 329 tests all mocked `get_conn`). `tests/conftest.py` harness: auto-skip when no Postgres reachable (fast 3s probe), idempotent migrate, `admin_engine` (superuser — also what `get_conn` uses, mirroring the RLS-bypassing prod app role) + `lowpriv_ro_engine` (NOSUPERUSER/NOBYPASSRLS, for the RLS backstop), `make_user`/`clean_db`/`user_conn`. `pytest.ini` registers `integration` marker. 19 integration tests in `tests/integration/`: db round trips (silver→gold aggregates, dedup, amount/type CHECK, FK cascade), two-user isolation, API round trips (/manual,/budget,/accounts,/gold), RLS backstop. **Security fix folded in (TDD):** found + closed a cross-user Gold-layer leak — `get_all_transactions`, the 5 `mv_*` Gold queries, and `goal_repo.list_goals` isolated by RLS only, but matviews can't carry RLS and the prod app role bypasses RLS (must, to REFRESH), so they leaked across users. Added explicit `WHERE user_id = NULLIF(current_setting('app.user_id',true),'')::uuid` to all 3 sites (RLS kept as 2nd layer). 8 isolation tests failed pre-fix, green post-fix. Full suite: 348 with DB / 329 + 19 skipped without. CI test.yml comment updated; integration suite runs in CI against the pgvector service. **Follow-up flagged:** verify/harden prod DB role privileges (own matviews but keep base-table RLS)._
 - [ ] `T042` · **[Medium]**   · E2E tests with Playwright — PDF upload to dashboard
 
 ---

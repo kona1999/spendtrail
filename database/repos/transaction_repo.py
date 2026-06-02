@@ -179,12 +179,19 @@ def _to_float(df: pd.DataFrame, *cols: str) -> pd.DataFrame:
     return df
 
 
+# Per-user isolation filter (T041). Matviews can't carry RLS and the prod app role
+# bypasses RLS (it must, to REFRESH matviews), so every user-scoped Gold/transaction
+# read filters explicitly on the GUC that get_conn sets via SET LOCAL app.user_id.
+# Safe-by-default: when app.user_id is unset, NULLIF -> NULL -> no rows.
+_USER_FILTER = "user_id = NULLIF(current_setting('app.user_id', true), '')::uuid"
+
+
 def get_all_transactions(conn) -> pd.DataFrame:
     rows = conn.execute(
         text(
             "SELECT date, description, amount, transaction_type, source, "
             "year, month, month_name, week, year_month, category, sub_category, category_type "
-            "FROM transactions ORDER BY date DESC"
+            f"FROM transactions WHERE {_USER_FILTER} ORDER BY date DESC"
         )
     ).fetchall()
     df = pd.DataFrame(rows, columns=[
@@ -199,7 +206,7 @@ def get_monthly_summary(conn) -> pd.DataFrame:
     rows = conn.execute(
         text(
             "SELECT year_month, category, sub_category, total_spend "
-            "FROM mv_monthly_summary ORDER BY year_month, category"
+            f"FROM mv_monthly_summary WHERE {_USER_FILTER} ORDER BY year_month, category"
         )
     ).fetchall()
     df = pd.DataFrame(rows, columns=["year_month", "category", "sub_category", "total_spend"])
@@ -210,7 +217,7 @@ def get_category_totals(conn) -> pd.DataFrame:
     rows = conn.execute(
         text(
             "SELECT category, total_spend "
-            "FROM mv_category_totals ORDER BY total_spend DESC"
+            f"FROM mv_category_totals WHERE {_USER_FILTER} ORDER BY total_spend DESC"
         )
     ).fetchall()
     df = pd.DataFrame(rows, columns=["category", "total_spend"])
@@ -221,7 +228,7 @@ def get_top_merchants(conn) -> pd.DataFrame:
     rows = conn.execute(
         text(
             "SELECT description, total_spend, transaction_count "
-            "FROM mv_top_merchants WHERE rnk <= 20 ORDER BY total_spend DESC"
+            f"FROM mv_top_merchants WHERE rnk <= 20 AND {_USER_FILTER} ORDER BY total_spend DESC"
         )
     ).fetchall()
     df = pd.DataFrame(rows, columns=["description", "total_spend", "transaction_count"])
@@ -232,7 +239,7 @@ def get_monthly_totals(conn) -> pd.DataFrame:
     rows = conn.execute(
         text(
             "SELECT year_month, debit, credit, income "
-            "FROM mv_monthly_totals ORDER BY year_month"
+            f"FROM mv_monthly_totals WHERE {_USER_FILTER} ORDER BY year_month"
         )
     ).fetchall()
     df = pd.DataFrame(rows, columns=["year_month", "debit", "credit", "income"])
@@ -243,7 +250,7 @@ def get_income_summary(conn) -> pd.DataFrame:
     rows = conn.execute(
         text(
             "SELECT year_month, category, total_income "
-            "FROM mv_income_summary ORDER BY year_month, category"
+            f"FROM mv_income_summary WHERE {_USER_FILTER} ORDER BY year_month, category"
         )
     ).fetchall()
     df = pd.DataFrame(rows, columns=["year_month", "category", "total_income"])

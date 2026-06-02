@@ -9,12 +9,18 @@ from sqlalchemy import text
 
 
 def list_goals(conn) -> list:
-    """Return all goals for the active RLS user as a list of dicts."""
+    """Return the active user's goals as a list of dicts.
+
+    Filters explicitly on the GUC get_conn sets (SET LOCAL app.user_id) rather than
+    relying on RLS — the prod app role bypasses RLS, so RLS alone would leak (T041).
+    """
     rows = conn.execute(
         text(
             "SELECT id, goal_type, name, category, amount, timeframe_months, "
             "       timeframe_label, start_date, created_at "
-            "FROM savings_goals ORDER BY created_at"
+            "FROM savings_goals "
+            "WHERE user_id = NULLIF(current_setting('app.user_id', true), '')::uuid "
+            "ORDER BY created_at"
         )
     ).fetchall()
     return [
