@@ -10,9 +10,18 @@ import anthropic
 from anthropic import Anthropic
 
 from database.connection import get_conn
-from database.repos import transaction_repo
+from database.repos import embedding_repo, transaction_repo
+from pipeline import embeddings
 
 _MODEL = "claude-sonnet-4-6"
+
+
+def _rag_top_k() -> int:
+    """How many transactions to retrieve per question (env RAG_TOP_K, default 12)."""
+    try:
+        return max(1, int(os.getenv("RAG_TOP_K", "12")))
+    except ValueError:
+        return 12
 
 _client: Anthropic | None = None
 
@@ -46,18 +55,44 @@ If data is missing or sparse, say so rather than making things up.\
 """
 
 
-def _build_context(user_id: str) -> str:
-    """Load Gold views and format as a compact Markdown context block."""
+def _retrieve_transactions(user_id: str, query: str) -> list[str]:
+    """RAG (T035): return content lines for the transactions most relevant to the
+    question. No-op (empty list) when RAG is disabled or anything fails — callers
+    degrade gracefully to aggregate-only context."""
+    if not embeddings.is_enabled() or not query.strip():
+        return []
+    try:
+        qvec = embeddings.embed_query(query)
+        with get_conn(user_id) as conn:
+            hits = embedding_repo.search_similar(conn, user_id, qvec, _rag_top_k())
+        return [h["content"] for h in hits]
+    except Exception:  # noqa: BLE001 — retrieval is best-effort
+        return []
+
+
+def _build_context(user_id: str, query: str | None = None) -> str:
+    """Load Gold views and format as a compact Markdown context block.
+
+    When `query` is provided and RAG is enabled, semantically-relevant individual
+    transactions are appended so the model can answer specific questions."""
     with get_conn(user_id) as conn:
         monthly_totals  = transaction_repo.get_monthly_totals(conn)
         category_totals = transaction_repo.get_category_totals(conn)
         top_merchants   = transaction_repo.get_top_merchants(conn)
         monthly_summary = transaction_repo.get_monthly_summary(conn)
 
-    if monthly_totals.empty and category_totals.empty:
-        return "No financial data available yet."
-
     parts: list[str] = []
+
+    if monthly_totals.empty and category_totals.empty:
+        # No aggregate Gold data yet — but RAG may still surface individual
+        # transactions, so fall through to the retrieval section below.
+        relevant = _retrieve_transactions(user_id, query) if query else []
+        if not relevant:
+            return "No financial data available yet."
+        parts.append("### Relevant Transactions (matched to your question)")
+        parts.append("Date | Description | Category | Type | Amount")
+        parts.extend(f"- {line}" for line in relevant)
+        return "\n".join(parts)
 
     # Monthly totals — last 6 months
     if not monthly_totals.empty:
@@ -105,6 +140,14 @@ def _build_context(user_id: str) -> str:
             parts.append("\n### Category Breakdown (last 3 months, top 5 categories)")
             parts.append(pivot.to_string())
 
+    # RAG (T035): individual transactions semantically matched to the question.
+    if query:
+        relevant = _retrieve_transactions(user_id, query)
+        if relevant:
+            parts.append("\n### Relevant Transactions (matched to your question)")
+            parts.append("Date | Description | Category | Type | Amount")
+            parts.extend(f"- {line}" for line in relevant)
+
     return "\n".join(parts)
 
 
@@ -118,7 +161,7 @@ def chat(user_id: str, message: str, history: list[Message]) -> ChatResult:
     `history` is the prior conversation (alternating user/assistant turns).
     Returns a ChatResult (reply + token counts) so the caller can record usage.
     """
-    context = _build_context(user_id)
+    context = _build_context(user_id, query=message)
 
     system = _SYSTEM + f"\n\n### User's Financial Data\n\n{context}"
 

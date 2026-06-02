@@ -18,7 +18,9 @@ jobs:
     # app's TLS check is bypassed (localhost) — no certs needed in CI.
     services:
       postgres:
-        image: postgres:16
+        # pgvector superset of postgres:16 — provides the `vector` extension that
+        # migration 007 (T035) creates. Plain postgres:16 lacks it.
+        image: pgvector/pgvector:pg16
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres

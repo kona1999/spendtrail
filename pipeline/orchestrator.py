@@ -23,6 +23,7 @@ from core.logging import configure_logging, get_logger
 from core.retry import retry_db
 from core.sentry import init_sentry
 from pipeline.detector import detect_bank, get_parser
+from pipeline.rag_indexer import index_new_for_user
 from pipeline.transformer import bronze_to_silver, silver_to_gold
 from storage.azure_client import AzureStorageClient
 from database.connection import get_conn, get_pipeline_conn
@@ -214,6 +215,10 @@ def run_pipeline(
         "mv_monthly_summary", "mv_category_totals", "mv_top_merchants",
         "mv_monthly_totals", "mv_income_summary",
     ]
+
+    # ── Embed the newly-inserted transactions for RAG (T035) ───────── #
+    # Best-effort: no-op when RAG is disabled, never raises.
+    index_new_for_user(user_id)
 
     logger.info("pipeline_complete", inserted=inserted)
     unbind_contextvars("user_id", "pdf", "bank", "statement_month")
