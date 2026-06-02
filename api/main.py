@@ -123,11 +123,30 @@ if os.getenv("ENABLE_DEBUG_SENTRY", "false").lower() == "true":
 
 # ── Static files (React SPA) — MUST be mounted last ───────────────────
 # Only in prod mode. In dev, React is served by Vite on :5173.
+class SPAStaticFiles(StaticFiles):
+    """
+    StaticFiles that falls back to index.html for unknown paths so that
+    client-side routes (e.g. /privacy, /login) work on a hard load / refresh /
+    new-tab open. Plain StaticFiles(html=True) 404s on any path that isn't a
+    real file, which breaks deep links into the SPA.
+    """
+
+    async def get_response(self, path: str, scope):
+        from starlette.exceptions import HTTPException as StarletteHTTPException
+        try:
+            return await super().get_response(path, scope)
+        except StarletteHTTPException as exc:
+            if exc.status_code == 404:
+                # Serve the SPA shell; React Router resolves the route client-side.
+                return await super().get_response("index.html", scope)
+            raise
+
+
 if _PROD:
     _dist = Path(__file__).parent.parent / "web" / "dist"
     if _dist.exists():
         # mount at "/" catches everything not matched by an /api route above
-        app.mount("/", StaticFiles(directory=str(_dist), html=True), name="spa")
+        app.mount("/", SPAStaticFiles(directory=str(_dist), html=True), name="spa")
         logger.info("spa_mounted", path=str(_dist))
     else:
         logger.warning(
