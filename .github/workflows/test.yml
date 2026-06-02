@@ -1,9 +1,10 @@
 name: tests
 
 # Pytest-only CI (ADR 0001, decision D3). No tsc / vite build / lint here.
-# Tests currently mock the database layer, but we still provision an ephemeral
-# Postgres and apply migrations so the suite is ready the moment a real
-# integration test lands — and so a broken migration is caught in CI.
+# The unit suite mocks the DB; the T041 integration suite (tests/integration/)
+# runs real SQL against the ephemeral Postgres below — it auto-skips only when no
+# DB is reachable, so it executes here and locally against a docker Postgres.
+# The migrate step also catches a broken migration before tests run.
 
 on:
   push:
