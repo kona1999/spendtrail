@@ -32,6 +32,13 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 _LOWPRIV_ROLE = "spendtrail_test_ro"
 _LOWPRIV_PW = "testpw_t041"
 
+# The real least-privilege runtime role created by migration 008. It ships
+# NOLOGIN (secret-free); tests enable LOGIN with a throwaway password on the
+# local/CI DB so we can connect AS the production role and exercise the genuine
+# RLS backstop + SECURITY DEFINER refresh path.
+_RUNTIME_ROLE = "spendtrail_app_rt"
+_RUNTIME_PW = "testpw_rt_t041"
+
 
 def _reachable(url: str) -> bool:
     # Short connect_timeout so the skip path is fast when no DB is reachable
@@ -87,6 +94,36 @@ def lowpriv_ro_engine(admin_engine):
         username=_LOWPRIV_ROLE, password=_LOWPRIV_PW
     )
     eng = create_engine(ro_url, pool_pre_ping=True)
+    yield eng
+    eng.dispose()
+
+
+@pytest.fixture(scope="session")
+def runtime_engine(admin_engine):
+    """
+    Engine connected as the **production runtime role** ``spendtrail_app_rt``
+    (created by migration 008): NOBYPASSRLS, owns nothing, RLS genuinely applies.
+
+    Migration 008 creates it NOLOGIN; here we enable LOGIN with a throwaway
+    password on the test DB so we can connect as it. Skips the dependent test if
+    the role is absent (migration not applied) or login can't be enabled.
+    """
+    try:
+        with admin_engine.begin() as conn:
+            if not conn.execute(text(
+                "SELECT 1 FROM pg_roles WHERE rolname = :r"
+            ), {"r": _RUNTIME_ROLE}).fetchone():
+                pytest.skip(f"{_RUNTIME_ROLE} role absent — migration 008 not applied")
+            conn.execute(text(
+                f"ALTER ROLE {_RUNTIME_ROLE} WITH LOGIN PASSWORD '{_RUNTIME_PW}'"
+            ))
+    except Exception as exc:
+        pytest.skip(f"Cannot enable login on {_RUNTIME_ROLE}: {exc}")
+
+    rt_url = make_url(os.environ["AZURE_POSTGRES_URL"]).set(
+        username=_RUNTIME_ROLE, password=_RUNTIME_PW
+    )
+    eng = create_engine(rt_url, pool_pre_ping=True)
     yield eng
     eng.dispose()
 

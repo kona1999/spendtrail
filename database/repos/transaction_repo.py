@@ -136,36 +136,18 @@ def delete_transaction(conn, user_id: str, txn_id: str) -> bool:
 # ------------------------------------------------------------------ #
 def refresh_views(conn) -> None:
     """
-    Refresh all five Gold materialized views.
-    Plain REFRESH runs inside the caller's transaction (safe for all cases).
-    CONCURRENTLY requires being outside a transaction block, so we use
-    a dedicated AUTOCOMMIT connection via the engine for that path.
+    Refresh all five Gold materialized views via the SECURITY DEFINER
+    ``refresh_gold_views()`` function (migration 008).
+
+    The app's runtime role (``spendtrail_app_rt``) is RLS-bound and owns nothing,
+    so it cannot REFRESH a matview directly — REFRESH requires ownership. The
+    function runs as its owner (the privileged migrate role), which owns the
+    matviews and sees all users' rows, then returns control to the low-priv
+    caller. This keeps base-table RLS a genuine second layer while still letting
+    an ordinary request refresh Gold. Runs inside the caller's transaction
+    (the function uses plain, non-CONCURRENT REFRESH).
     """
-    from database.connection import _get_engine
-
-    views = (
-        "mv_monthly_summary",
-        "mv_category_totals",
-        "mv_top_merchants",
-        "mv_monthly_totals",
-        "mv_income_summary",
-    )
-
-    # Check which views are already populated (have at least one row or relispopulated)
-    populated = set()
-    rows = conn.execute(text(
-        "SELECT matviewname FROM pg_matviews "
-        "WHERE schemaname = 'public' AND ispopulated = true"
-    )).fetchall()
-    populated = {r[0] for r in rows}
-
-    engine = _get_engine()
-    with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as ac_conn:
-        for view in views:
-            if view in populated:
-                ac_conn.execute(text(f"REFRESH MATERIALIZED VIEW CONCURRENTLY {view}"))
-            else:
-                ac_conn.execute(text(f"REFRESH MATERIALIZED VIEW {view}"))
+    conn.execute(text("SELECT refresh_gold_views()"))
 
 
 # ------------------------------------------------------------------ #

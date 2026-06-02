@@ -23,9 +23,13 @@ MIGRATIONS_DIR = Path(__file__).parent / "migrations"
 
 
 def _get_engine():
-    url = os.environ.get("AZURE_POSTGRES_URL")
+    # Migrations need DDL/owner privileges. After the role split (008), the app's
+    # runtime connection (AZURE_POSTGRES_URL) is a low-priv RLS-bound role that
+    # CANNOT run DDL, so prefer the owner/migrate URL when present and fall back
+    # to AZURE_POSTGRES_URL for local/CI where a single privileged role is used.
+    url = os.environ.get("AZURE_POSTGRES_MIGRATE_URL") or os.environ.get("AZURE_POSTGRES_URL")
     if not url:
-        print("ERROR: AZURE_POSTGRES_URL is not set in your .env file.")
+        print("ERROR: neither AZURE_POSTGRES_MIGRATE_URL nor AZURE_POSTGRES_URL is set.")
         sys.exit(1)
     return create_engine(url, pool_pre_ping=True)
 
