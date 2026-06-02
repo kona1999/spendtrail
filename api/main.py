@@ -37,7 +37,7 @@ from api.middleware import (
     SecurityHeadersMiddleware,
 )
 from api.routes import (
-    accounts, ai, alerts, analytics, budget, debts, exports, forecast,
+    account, accounts, ai, alerts, analytics, budget, debts, exports, forecast,
     goals, gold, ingest, manual, subscriptions,
 )
 from api.errors import register_exception_handlers
@@ -103,6 +103,7 @@ _routers = [
     goals.router,
     manual.router,
     ai.router,
+    account.router,
 ]
 
 for _router in _routers:

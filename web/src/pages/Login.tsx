@@ -1,5 +1,5 @@
 import { FormEvent, useState } from "react";
-import { Navigate } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../contexts/AuthContext";
 import Brand from "../components/Brand";
@@ -11,6 +11,7 @@ export default function Login() {
   const [mode, setMode] = useState<Mode>("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: "err" | "ok"; text: string } | null>(null);
 
@@ -18,6 +19,10 @@ export default function Login() {
   if (session) return <Navigate to="/" replace />;
 
   const onGoogle = async () => {
+    if (mode === "signup" && !consent) {
+      setMsg({ kind: "err", text: "Please accept the Privacy Policy to create an account." });
+      return;
+    }
     setBusy(true);
     setMsg(null);
     const { error } = await supabase.auth.signInWithOAuth({
@@ -30,6 +35,10 @@ export default function Login() {
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (mode === "signup" && !consent) {
+      setMsg({ kind: "err", text: "Please accept the Privacy Policy to create an account." });
+      return;
+    }
     setBusy(true);
     setMsg(null);
     try {
@@ -105,6 +114,23 @@ export default function Login() {
               className="w-full"
             />
           )}
+          {mode === "signup" && (
+            <label className="flex items-start gap-2 text-xs text-muted">
+              <input
+                type="checkbox"
+                checked={consent}
+                onChange={(e) => setConsent(e.target.checked)}
+                className="mt-0.5 accent-accent"
+              />
+              <span>
+                I agree to the{" "}
+                <Link to="/privacy" target="_blank" className="text-accent hover:underline">
+                  Privacy Policy
+                </Link>{" "}
+                and consent to SpendTrail processing my financial data.
+              </span>
+            </label>
+          )}
           <button type="submit" disabled={busy} className="btn-primary w-full">
             {busy
               ? "Working…"
@@ -141,6 +167,12 @@ export default function Login() {
               ← Back to sign in
             </button>
           )}
+        </div>
+
+        <div className="text-center">
+          <Link to="/privacy" className="text-xs text-muted hover:text-text">
+            Privacy Policy
+          </Link>
         </div>
       </div>
     </div>

@@ -551,3 +551,19 @@ export async function updateSubscription(
 export async function deleteSubscription(id: string): Promise<void> {
   await api.delete(`/subscriptions/${id}`);
 }
+
+// ── Account deletion (GDPR / T011) ────────────────────────────────────────
+export type DeleteAccountResult = {
+  deleted: boolean;
+  blobs_deleted: number;
+  supabase_deleted: boolean;
+  errors: string[];
+  message: string;
+};
+
+export async function deleteMyAccount(confirmEmail: string): Promise<DeleteAccountResult> {
+  const { data } = await api.delete<DeleteAccountResult>("/account", {
+    data: { confirm_email: confirmEmail },
+  });
+  return data;
+}

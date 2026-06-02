@@ -17,6 +17,7 @@ from supabase import create_client, Client
 load_dotenv()
 
 _client: Client | None = None
+_admin_client: Client | None = None
 
 
 def get_supabase() -> Client:
@@ -33,3 +34,25 @@ def get_supabase() -> Client:
             )
         _client = create_client(url, key)
     return _client
+
+
+def get_supabase_admin() -> Client:
+    """
+    Return a Supabase client backed by the SERVICE ROLE key, for privileged
+    admin operations (e.g. auth.admin.delete_user during GDPR erasure).
+
+    NEVER expose this client or its key to the browser — it bypasses RLS.
+    Requires SUPABASE_SERVICE_ROLE_KEY (Project Settings → API → service_role).
+    """
+    global _admin_client
+    if _admin_client is None:
+        url = os.environ.get("SUPABASE_URL", "")
+        key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
+        if not url or not key:
+            raise RuntimeError(
+                "SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be set to perform "
+                "admin operations. Copy the service_role key from Supabase "
+                "Project Settings → API (keep it secret — server-side only)."
+            )
+        _admin_client = create_client(url, key)
+    return _admin_client

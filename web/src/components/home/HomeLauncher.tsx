@@ -14,6 +14,7 @@ import {
   HeartPulse,
   Trophy,
   Bot,
+  ShieldCheck,
   ChevronLeft,
   ChevronRight,
   ArrowUpRight,
@@ -50,6 +51,7 @@ const MORE_PANELS: Panel[] = [
   { key: "subs", Icon: Repeat, title: "Subscriptions", desc: "Recurring bills & subscriptions" },
   { key: "health", Icon: HeartPulse, title: "Financial Health", desc: "Your overall health score" },
   { key: "goals", Icon: Trophy, title: "Goals", desc: "Savings & spending goals" },
+  { key: "privacy", Icon: ShieldCheck, title: "Privacy & Data", desc: "Privacy policy & delete your account" },
 ];
 
 /** First name from OAuth metadata, falling back to the email local part. */
