@@ -30,8 +30,8 @@
 *(Claude Code updates this block automatically after each completed task)*
 
 **Current sprint:** Sprint 3 — Features, Infrastructure & LLM (Sprint 2 fully done ✅)
-**Last completed:** ✅ **T036 Token cost controls** — migration 006 `ai_usage` table; `ai_usage_repo.py` (per-model pricing, compute_cost, record_usage, monthly_usage aggregate, `AI_MONTHLY_TOKEN_CAP` default 500k); `llm_analyst.chat()` returns `ChatResult` w/ token counts; `api/routes/ai.py` enforces cap (429), records usage, `GET /ai/usage`; `AskAITab.tsx` usage footer. 266 tests pass. Migration live. Prior: T032–T034 Ask AI.
-**Up next:** **T030** (Redis cache for Gold data — Sprint 3's last task, infra; deferrable until multi-user load). Sprint 4 remaining: compliance (T011–T013), monetization (T037–T039), RAG (T035), testing (T041–T042).
+**Last completed:** ✅ **T011–T013 Compliance** — T011 GDPR deletion (`pipeline/account_deletion.py`: blobs→Postgres cascade→Supabase Auth; `DELETE /account` w/ email confirm; Privacy & Data danger-zone tab; `SUPABASE_SERVICE_ROLE_KEY` set live). T012 privacy policy (`PrivacyPolicy.tsx`, public `/privacy` + in-app tab + signup consent checkbox). T013 pen-test suite (`tests/test_security_pentest.py`, 29 tests: auth-bypass/SQLi/IDOR; `docs/SECURITY_AUDIT.md`, no high/critical). 304 tests pass. Prior: T036 token controls.
+**Up next:** Sprint 4 remaining (5/12 done): monetization (T037 pricing tiers, T038 Stripe, T039 landing page), T035 RAG/pgvector, testing (T041 integration, T042 Playwright E2E). Also T030 (Redis, Sprint 3 infra, deferrable).
 
 ---
 

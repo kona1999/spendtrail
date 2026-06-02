@@ -12,9 +12,9 @@
 | Sprint 1 | 6     | 6    | 0         |
 | Sprint 2 | 10    | 10   | 0         |
 | Sprint 3 | 13    | 12   | 1         |
-| Sprint 4 | 12    | 2    | 10        |
+| Sprint 4 | 12    | 5    | 7         |
 | Backlog  | 1     | 0    | 1         |
-| **Total**| **42**| **29**| **13**    |
+| **Total**| **42**| **32**| **10**    |
 
 ---
 
@@ -128,9 +128,12 @@
   - _pipeline/net_worth.py aggregates assets (accounts: checking/savings/investment/other) vs liabilities (card_accounts statement balances + debts + manual credit_card accounts). Renders on the Accounts panel: hero card with net worth + assets/liabilities totals + proportion bar, plus side-by-side breakdown lists._
 
 ### 🛡️ Compliance
-- [ ] `T011` · **[High]**     · GDPR compliance — data deletion on request
-- [ ] `T012` · **[High]**     · Privacy policy and consent screens
-- [ ] `T013` · **[High]**     · Basic penetration testing — auth bypass, SQL injection
+- [x] `T011` · **[High]**     · GDPR compliance — data deletion on request
+  - _`pipeline/account_deletion.py` erases in priority order: Azure blobs (Bronze PDFs + Silver CSVs, collected from upload rows + silver/{uid} prefix sweep) → Postgres users row (ON DELETE CASCADE clears all child tables) → Supabase Auth identity (service-role client). Partial failures recorded, never block financial-PII erasure. `user_repo.delete_user()`/`get_auth_info()`, `supabase_client.get_supabase_admin()`. `DELETE /account` with email-confirmation guard. Frontend: Privacy & Data tab danger zone (type-email-to-confirm → signout). 9 tests. `SUPABASE_SERVICE_ROLE_KEY` set in App Service._
+- [x] `T012` · **[High]**     · Privacy policy and consent screens
+  - _`web/src/content/PrivacyPolicy.tsx` — GDPR-style policy (who/what/protection/sharing/retention/rights), [placeholders] to fill before launch. Public `/privacy` route + in-app Privacy & Data tab. Signup consent checkbox (blocks account creation until accepted) + persistent footer link on login._
+- [x] `T013` · **[High]**     · Basic penetration testing — auth bypass, SQL injection
+  - _`tests/test_security_pentest.py` (29 tests, runs in CI): auth bypass (missing/malformed/forged/exception tokens → 401, no-leak sweep across all endpoints), SQL injection (payloads inert via parameterized queries + Gold view whitelist + bound id params), IDOR (OpenAPI scan: no client-supplied user_id in path/query/body; RLS scoping verified). `docs/SECURITY_AUDIT.md` — full posture writeup, no high/critical findings, low-risk follow-ups noted._
 
 ### 🤖 LLM — Advanced
 - [ ] `T035` · **[Medium]**   · Implement RAG with pgvector for large datasets
