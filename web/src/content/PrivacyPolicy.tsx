@@ -1,11 +1,9 @@
 // SpendTrail Privacy Policy content (T012).
-// Placeholders in [brackets] — fill these in before public launch:
-//   [SpendTrail Legal Entity], [contact email], [jurisdiction], [effective date]
 // Rendered both at the public /privacy route and inside the app's
 // Privacy & Data tab.
 
-export const PRIVACY_LAST_UPDATED = "[effective date]";
-export const PRIVACY_CONTACT_EMAIL = "[privacy@yourdomain.com]";
+export const PRIVACY_LAST_UPDATED = "June 1, 2026";
+export const PRIVACY_CONTACT_EMAIL = "kona.manu123@gmail.com";
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -27,7 +25,7 @@ export default function PrivacyPolicy() {
       <Section title="Who we are">
         <p>
           SpendTrail ("we", "us") is a personal-finance dashboard operated by{" "}
-          [SpendTrail Legal Entity], based in [jurisdiction]. This policy explains
+          SpendTrail, based in the United States. This policy explains
           what data we collect, why, and the rights you have over it. For any
           privacy question or request, contact us at{" "}
           <span className="text-text">{PRIVACY_CONTACT_EMAIL}</span>.
