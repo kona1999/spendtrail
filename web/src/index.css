@@ -6,8 +6,8 @@
    default (:root); the `.dark` class on <html> swaps in the dark palette
    (which matches the original hardcoded design). */
 :root {
-  --color-bg: 255 255 255;
-  --color-panel: 248 250 252;
+  --color-bg: 255 252 248;
+  --color-panel: 250 247 242;
   --color-border: 226 232 240;
   --color-text: 15 23 42;
   --color-muted: 100 116 139;
@@ -20,8 +20,8 @@
 }
 
 .dark {
-  --color-bg: 14 17 23;
-  --color-panel: 22 27 34;
+  --color-bg: 15 13 18;
+  --color-panel: 22 20 28;
   --color-border: 48 54 61;
   --color-text: 230 237 243;
   --color-muted: 139 148 158;

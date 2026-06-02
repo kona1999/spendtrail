@@ -213,7 +213,8 @@ export default function HomeLauncher({
                 {deficit && <AlertTriangle className="w-5 h-5 text-danger" aria-hidden />}
               </div>
               <div
-                className={`text-4xl sm:text-5xl font-bold tnum mt-2 ${deficit ? "text-danger" : "text-success"}`}
+                className="text-4xl sm:text-5xl font-bold tnum mt-2"
+                style={{ color: deficit ? "rgb(var(--color-danger))" : "#e6a817" }}
               >
                 {deficit ? "−" : ""}
                 {fmtMoney(Math.abs(net), sym)}
@@ -231,7 +232,7 @@ export default function HomeLauncher({
                   <span className="text-xs text-muted">Income</span>
                   <TrendingUp className="w-4 h-4 text-success" aria-hidden />
                 </div>
-                <div className="text-2xl font-bold tnum mt-1 text-success">
+                <div className="text-2xl font-bold tnum mt-1" style={{ color: "#e6a817" }}>
                   {fmtMoney(curr!.income, sym)}
                 </div>
                 <div className="mt-1 h-4">

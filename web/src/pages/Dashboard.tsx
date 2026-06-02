@@ -89,9 +89,6 @@ export default function Dashboard() {
           >
             <Brand />
           </button>
-          <span className="text-xs text-muted px-2 py-0.5 border border-border rounded-full">
-            React beta
-          </span>
         </div>
         <div className="flex items-center gap-2 sm:gap-3 text-sm">
           <span className="text-muted hidden md:inline">{user?.email}</span>
