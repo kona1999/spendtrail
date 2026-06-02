@@ -29,9 +29,9 @@
 ### 📍 Current Status
 *(Claude Code updates this block automatically after each completed task)*
 
-**Current sprint:** Sprint 3 — Features, Infrastructure & LLM (Sprint 2 fully done ✅)
-**Last completed:** ✅ **T011–T013 Compliance** — T011 GDPR deletion (`pipeline/account_deletion.py`: blobs→Postgres cascade→Supabase Auth; `DELETE /account` w/ email confirm; Privacy & Data danger-zone tab; `SUPABASE_SERVICE_ROLE_KEY` set live). T012 privacy policy (`PrivacyPolicy.tsx`, public `/privacy` + in-app tab + signup consent checkbox). T013 pen-test suite (`tests/test_security_pentest.py`, 29 tests: auth-bypass/SQLi/IDOR; `docs/SECURITY_AUDIT.md`, no high/critical). 304 tests pass. Prior: T036 token controls.
-**Up next:** Sprint 4 remaining (5/12 done): monetization (T037 pricing tiers, T038 Stripe, T039 landing page), T035 RAG/pgvector, testing (T041 integration, T042 Playwright E2E). Also T030 (Redis, Sprint 3 infra, deferrable).
+**Current sprint:** Sprint 4 — Polish, Compliance & Monetization (Sprints 1–2 done ✅; Sprint 3 only T030 Redis left)
+**Last completed:** ✅ **T035 RAG/pgvector** — semantic retrieval over transactions for Ask AI. migration 007 (pgvector ext + `transaction_embeddings` `vector(1024)`, HNSW cosine, RLS, FK CASCADE). `pipeline/embeddings.py` (Voyage `voyage-3.5-lite`, no-op without `VOYAGE_API_KEY`), `database/repos/embedding_repo.py`, `pipeline/rag_indexer.py` (batched index + best-effort write hook + CLI). Wired into `llm_analyst._build_context(query=...)` → "Relevant Transactions" section; write hooks in orchestrator + manual route; backfill `POST /ai/reindex`. CI image → `pgvector/pgvector:pg16`. 22 new tests (329 total green). `docs/RAG_PGVECTOR.md`. **Deploy pending** (Azure VECTOR allow-list + migration + `VOYAGE_API_KEY` + backfill). Prior: T011–T013 compliance.
+**Up next:** Sprint 4 remaining (6/12 done): monetization (T037 pricing tiers → T038 Stripe → T039 landing page), T021 tax-deductible tagging, testing (T041 integration, T042 Playwright E2E). Also T030 (Redis, Sprint 3 infra, deferrable).
 
 ---
 

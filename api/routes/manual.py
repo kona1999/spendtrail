@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 from api.deps.auth import current_user_id
 from api.errors import APIError
 from pipeline import manual_transactions as manual
+from pipeline.rag_indexer import index_new_for_user
 
 
 router = APIRouter(prefix="/manual", tags=["manual"])
@@ -109,6 +110,8 @@ def add_manual(payload: ManualTxnIn, user_id: str = Depends(current_user_id)) ->
         transaction_type=payload.transaction_type,
         payment_mode=payload.payment_mode,
     )
+    # Embed the new entry for RAG (T035) — best-effort, no-op when disabled.
+    index_new_for_user(user_id)
     return _to_out(row)
 
 

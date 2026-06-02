@@ -12,9 +12,9 @@
 | Sprint 1 | 6     | 6    | 0         |
 | Sprint 2 | 10    | 10   | 0         |
 | Sprint 3 | 13    | 12   | 1         |
-| Sprint 4 | 12    | 5    | 7         |
+| Sprint 4 | 12    | 6    | 6         |
 | Backlog  | 1     | 0    | 1         |
-| **Total**| **42**| **32**| **10**    |
+| **Total**| **42**| **33**| **9**     |
 
 ---
 
@@ -136,7 +136,8 @@
   - _`tests/test_security_pentest.py` (29 tests, runs in CI): auth bypass (missing/malformed/forged/exception tokens → 401, no-leak sweep across all endpoints), SQL injection (payloads inert via parameterized queries + Gold view whitelist + bound id params), IDOR (OpenAPI scan: no client-supplied user_id in path/query/body; RLS scoping verified). `docs/SECURITY_AUDIT.md` — full posture writeup, no high/critical findings, low-risk follow-ups noted._
 
 ### 🤖 LLM — Advanced
-- [ ] `T035` · **[Medium]**   · Implement RAG with pgvector for large datasets
+- [x] `T035` · **[Medium]**   · Implement RAG with pgvector for large datasets
+  - _migration 007 (pgvector extension + `transaction_embeddings` table: `vector(1024)`, HNSW cosine index, RLS-isolated, FK CASCADE from transactions). `pipeline/embeddings.py` (Voyage `voyage-3.5-lite`, graceful no-op when `VOYAGE_API_KEY` unset — mirrors Sentry). `database/repos/embedding_repo.py` (upsert/search_similar via `<=>` + vector-literal binding, no extra pkg/count). `pipeline/rag_indexer.py` (batched `index_user` + best-effort `index_new_for_user` write hook + CLI). Retrieval wired into `llm_analyst._build_context(query=...)` → "Relevant Transactions" section (RAG tokens metered by T036). Write hooks in orchestrator + manual route. Backfill via `POST /ai/reindex` (+ CLI). CI service image → `pgvector/pgvector:pg16`. `voyageai>=0.3` in both requirements. 22 new tests (329 total, all green). `docs/RAG_PGVECTOR.md` covers Azure `azure.extensions` allow-list + deploy/backfill steps. **Deploy pending:** allow-list VECTOR on Azure Postgres, run migration, set `VOYAGE_API_KEY`, backfill._
 - [x] `T036` · **[Medium]**   · Add token cost controls and usage tracking per user
   - _migration 006 (ai_usage table — per-call tokens + USD cost, RLS-isolated). `database/repos/ai_usage_repo.py`: per-model pricing map ($/MTok), compute_cost(), record_usage(), monthly_usage() aggregate, AI_MONTHLY_TOKEN_CAP config (default 500k tokens/user/month; 0 disables). `llm_analyst.chat()` returns ChatResult (reply + token counts from response.usage). `api/routes/ai.py`: enforces cap before each call (429 ai_quota_exceeded when exceeded), records usage after, new GET /ai/usage. `AskAITab.tsx`: usage footer (token/cap bar + cost) loads on mount + updates per reply. 15 new tests (266 total). Migration applied to live DB._
 

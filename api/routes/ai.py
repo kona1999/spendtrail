@@ -13,7 +13,8 @@ from pydantic import BaseModel
 from api.deps.auth import current_user_id
 from api.errors import APIError
 from database.connection import get_conn
-from database.repos import ai_usage_repo
+from database.repos import ai_usage_repo, embedding_repo
+from pipeline import embeddings, rag_indexer
 from pipeline.llm_analyst import Message, chat
 
 router = APIRouter(prefix="/ai", tags=["ai"])
@@ -39,6 +40,12 @@ class UsageInfo(BaseModel):
 class ChatResponse(BaseModel):
     reply: str
     usage: UsageInfo
+
+
+class ReindexResponse(BaseModel):
+    enabled: bool
+    indexed: int
+    total: int
 
 
 @router.post("/chat")
@@ -87,3 +94,29 @@ def ai_usage(user_id: str = Depends(current_user_id)) -> UsageInfo:
     with get_conn(user_id) as conn:
         usage = ai_usage_repo.monthly_usage(conn, user_id)
     return UsageInfo(**usage)
+
+
+@router.post("/reindex", response_model=ReindexResponse)
+def ai_reindex(user_id: str = Depends(current_user_id)) -> ReindexResponse:
+    """
+    Backfill RAG embeddings for the user's existing transactions (T035).
+    Used to index data uploaded before RAG was enabled. Idempotent — only
+    not-yet-embedded transactions are processed.
+    """
+    if not embeddings.is_enabled():
+        raise APIError(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "Semantic search is not configured (VOYAGE_API_KEY unset).",
+            code="rag_disabled",
+        )
+    try:
+        result = rag_indexer.index_user(user_id)
+    except Exception as exc:
+        raise APIError(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            f"Reindex failed: {exc}",
+            code="rag_unavailable",
+        )
+    with get_conn(user_id) as conn:
+        total = embedding_repo.count_embeddings(conn, user_id)
+    return ReindexResponse(enabled=True, indexed=result["indexed"], total=total)
