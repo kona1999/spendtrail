@@ -119,11 +119,23 @@ AZURE_POSTGRES_URL="postgresql://spendtrail_app:local_dev_password@localhost:543
 
 ---
 
-## 🚀 Production cutover (REQUIRED — not yet done)
+## ✅ Production cutover (COMPLETED 2026-06-03)
 
-The code + migration are merged, but production still connects as `spendtrail_app` and
-**RLS is still decorative until this runs.** Steps (need a temporary firewall rule for your IP
-on `spendtrail-db-1`):
+Done. Production now connects as `spendtrail_app_rt` (NOBYPASSRLS) — verified live:
+`current_user = spendtrail_app_rt`, `rolbypassrls = false`, unscoped reads fail closed,
+`refresh_gold_views()` executable. `AZURE_POSTGRES_MIGRATE_URL` (= the `spendtrail_app`
+owner string) was added so startup migrations still run with DDL privileges. **RLS is now a
+genuine second layer in production.**
+
+> Incident during cutover: the `spendtrail_app_rt` role briefly reverted to `NOLOGIN` mid-cutover
+> (most likely a concurrent integration-test run against prod via a shared `.env`, before the
+> `_is_local` guard in `tests/conftest.py` was deployed). Re-enabled LOGIN + reset the password,
+> re-synced the App Service setting, re-verified. The committed `_is_local` guard now makes the
+> integration suite hard-refuse any non-local DB host, so this cannot recur via pytest.
+
+### Steps that were run (kept for reference / rollback)
+
+The steps below were executed (need a temporary firewall rule for your IP on `spendtrail-db-1`):
 
 1. **Apply migration 008 as the owner** (while `AZURE_POSTGRES_URL` still = `spendtrail_app`):
    ```bash
