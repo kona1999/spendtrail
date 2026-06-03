@@ -74,6 +74,18 @@ def list_uploads(conn, user_id: str) -> list:
     return [_row_to_dict(r) for r in rows]
 
 
+def count_uploads_this_month(conn, user_id: str) -> int:
+    """Number of statements this user uploaded in the current calendar month (T037)."""
+    row = conn.execute(
+        text(
+            "SELECT COUNT(*)::int AS n FROM uploads "
+            "WHERE user_id = :uid AND uploaded_at >= date_trunc('month', now())"
+        ),
+        {"uid": user_id},
+    ).fetchone()
+    return int(row.n) if row else 0
+
+
 def find_duplicate(conn, user_id: str, bank: str, statement_month: str) -> dict | None:
     """Return upload entry if the same bank+month already exists, else None."""
     row = conn.execute(

@@ -12,9 +12,9 @@
 | Sprint 1 | 6     | 6    | 0         |
 | Sprint 2 | 10    | 10   | 0         |
 | Sprint 3 | 13    | 12   | 1         |
-| Sprint 4 | 12    | 7    | 5         |
+| Sprint 4 | 12    | 8    | 4         |
 | Backlog  | 1     | 0    | 1         |
-| **Total**| **42**| **34**| **8**     |
+| **Total**| **42**| **35**| **7**     |
 
 ---
 
@@ -142,7 +142,8 @@
   - _migration 006 (ai_usage table — per-call tokens + USD cost, RLS-isolated). `database/repos/ai_usage_repo.py`: per-model pricing map ($/MTok), compute_cost(), record_usage(), monthly_usage() aggregate, AI_MONTHLY_TOKEN_CAP config (default 500k tokens/user/month; 0 disables). `llm_analyst.chat()` returns ChatResult (reply + token counts from response.usage). `api/routes/ai.py`: enforces cap before each call (429 ai_quota_exceeded when exceeded), records usage after, new GET /ai/usage. `AskAITab.tsx`: usage footer (token/cap bar + cost) loads on mount + updates per reply. 15 new tests (266 total). Migration applied to live DB._
 
 ### 💰 Monetization
-- [ ] `T037` · **[Medium]**   · Define freemium pricing model and feature tiers
+- [x] `T037` · **[Medium]**   · Define freemium pricing model and feature tiers
+  - _Free + Pro ($5/mo, $48/yr). Pro-only: Ask AI (RAG), unlimited bank uploads, exports; Free keeps all dashboards/forecasting/net-worth + 3 uploads/mo + a 20k-token AI taste. `core/plans.py` is the single source of truth (limits/catalog, env-tunable). migration 009 (`users.plan` + CHECK). Enforcement reuses existing machinery: plan-aware AI cap (`ai_usage_repo.monthly_token_cap(plan)`), upload cap in `/ingest` (402 `upgrade_required`), exports Pro-gate (`require_pro` → 403). New `GET /plan` (auth: plan+limits+usage) + public `GET /plans` (catalog). Frontend: `usePlan` hook, header `PlanBadge` (Free→Upgrade), public `/pricing` placeholder rendering the catalog (full page=T039, checkout=T038). 24 new tests (373 total green); tsc clean. **⚠️ Incident during dev:** a local pytest run reached PROD via `.env` (firewall open) and applied migrations 008+009 + left two login-enabled test roles in prod; remediated (dropped `spendtrail_test_ro`, set `spendtrail_app_rt` NOLOGIN+no-pw); **prod data confirmed intact**. Hardened `tests/conftest.py` to refuse any non-local DB host (`ALLOW_NONLOCAL_TEST_DB` override). Not deployed yet._
 - [ ] `T038` · **[Medium]**   · Integrate Stripe for subscription payments
 - [ ] `T039` · **[Medium]**   · Build marketing landing page
 

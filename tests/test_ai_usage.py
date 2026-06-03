@@ -24,6 +24,14 @@ from pipeline.llm_analyst import ChatResult
 FAKE_USER = "user-ai"
 
 
+@pytest.fixture(autouse=True)
+def _mock_plan():
+    # /ai routes now look up the user's plan (T037); default to Pro here so the
+    # existing usage tests exercise the cap logic. Plan gating is tested in test_plans.py.
+    with patch("api.routes.ai.user_repo.get_plan", return_value="pro"):
+        yield
+
+
 @pytest.fixture
 def client():
     app.dependency_overrides[current_user_id] = lambda: FAKE_USER

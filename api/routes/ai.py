@@ -13,7 +13,7 @@ from pydantic import BaseModel
 from api.deps.auth import current_user_id
 from api.errors import APIError
 from database.connection import get_conn
-from database.repos import ai_usage_repo, embedding_repo
+from database.repos import ai_usage_repo, embedding_repo, user_repo
 from pipeline import embeddings, rag_indexer
 from pipeline.llm_analyst import Message, chat
 
@@ -35,6 +35,7 @@ class UsageInfo(BaseModel):
     cap_enabled: bool
     remaining: int | None
     over_cap: bool
+    plan: str = "pro"
 
 
 class ChatResponse(BaseModel):
@@ -56,14 +57,16 @@ def ai_chat(
     if not req.message.strip():
         raise APIError(status.HTTP_422_UNPROCESSABLE_ENTITY, "Message cannot be empty", code="empty_message")
 
-    # Enforce the monthly token cap before spending anything.
+    # Enforce the plan-aware monthly token cap before spending anything (T037).
     with get_conn(user_id) as conn:
-        usage = ai_usage_repo.monthly_usage(conn, user_id)
+        plan = user_repo.get_plan(conn, user_id)
+        usage = ai_usage_repo.monthly_usage(conn, user_id, plan)
     if usage["over_cap"]:
+        hint = " Upgrade to Pro for the full AI analyst." if plan != "pro" else ""
         raise APIError(
             status.HTTP_429_TOO_MANY_REQUESTS,
             f"Monthly AI token limit reached ({usage['total_tokens']:,}/{usage['token_cap']:,}). "
-            f"Resets at the start of next month.",
+            f"Resets at the start of next month.{hint}",
             code="ai_quota_exceeded",
         )
 
@@ -83,7 +86,7 @@ def ai_chat(
             input_tokens=result.input_tokens,
             output_tokens=result.output_tokens,
         )
-        fresh = ai_usage_repo.monthly_usage(conn, user_id)
+        fresh = ai_usage_repo.monthly_usage(conn, user_id, plan)
 
     return ChatResponse(reply=result.reply, usage=UsageInfo(**fresh))
 
@@ -92,7 +95,8 @@ def ai_chat(
 def ai_usage(user_id: str = Depends(current_user_id)) -> UsageInfo:
     """Current-month token usage + cost for the authenticated user."""
     with get_conn(user_id) as conn:
-        usage = ai_usage_repo.monthly_usage(conn, user_id)
+        plan = user_repo.get_plan(conn, user_id)
+        usage = ai_usage_repo.monthly_usage(conn, user_id, plan)
     return UsageInfo(**usage)
 
 

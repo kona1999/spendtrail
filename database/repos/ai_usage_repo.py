@@ -34,13 +34,20 @@ def compute_cost(model: str, input_tokens: int, output_tokens: int) -> float:
     return round(cost, 6)
 
 
-def monthly_token_cap() -> int:
+def monthly_token_cap(plan: str | None = None) -> int:
     """
-    Per-user monthly token cap (input + output). Read from AI_MONTHLY_TOKEN_CAP.
-    A value of 0 (or unset → default) disables enforcement; see is_capped().
-    Default: 500,000 tokens/month — generous for the aggregated-context chat,
-    roughly a few hundred questions.
+    Per-user monthly token cap (input + output).
+
+    Plan-aware (T037): Pro uses AI_MONTHLY_TOKEN_CAP (default 500,000 — the historical
+    cap); Free uses AI_FREE_TOKEN_CAP (default 20,000 — a small taste). A value of 0
+    disables enforcement. When `plan` is None we fall back to the Pro/global cap so
+    existing callers and non-plan contexts are unchanged.
     """
+    from core.plans import ai_token_cap
+
+    if plan is not None:
+        return max(0, ai_token_cap(plan))
+
     raw = os.getenv("AI_MONTHLY_TOKEN_CAP", "500000").strip()
     try:
         return max(0, int(raw))
@@ -83,10 +90,10 @@ def record_usage(
     }
 
 
-def monthly_usage(conn, user_id: str) -> dict[str, Any]:
+def monthly_usage(conn, user_id: str, plan: str | None = None) -> dict[str, Any]:
     """
     Aggregate the current calendar month's usage for a user.
-    Returns request count, token totals, cost, and the active cap.
+    Returns request count, token totals, cost, the active (plan-aware) cap, and plan.
     """
     row = conn.execute(
         text(
@@ -108,7 +115,7 @@ def monthly_usage(conn, user_id: str) -> dict[str, Any]:
     total_tokens  = input_tokens + output_tokens
     cost_usd      = round(float(row.cost_usd) if row else 0.0, 6)
 
-    cap = monthly_token_cap()
+    cap = monthly_token_cap(plan)
     return {
         "requests":       requests,
         "input_tokens":   input_tokens,
@@ -119,4 +126,5 @@ def monthly_usage(conn, user_id: str) -> dict[str, Any]:
         "cap_enabled":    cap > 0,
         "remaining":      max(0, cap - total_tokens) if cap > 0 else None,
         "over_cap":       cap > 0 and total_tokens >= cap,
+        "plan":           plan or "pro",
     }

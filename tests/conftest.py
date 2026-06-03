@@ -40,6 +40,27 @@ _RUNTIME_ROLE = "spendtrail_app_rt"
 _RUNTIME_PW = "testpw_rt_t041"
 
 
+_LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", ""}
+
+
+def _is_local(url: str) -> bool:
+    """Only localhost DBs are allowed for integration tests.
+
+    SAFETY GUARD: the integration harness CREATEs roles, ALTERs role passwords,
+    and TRUNCATEs tables. If `.env` points AZURE_POSTGRES_URL at the production
+    database (and the firewall happens to allow this machine), running the suite
+    would mutate/destroy prod. We hard-refuse any non-local host. Override only
+    for a deliberately disposable remote DB via ALLOW_NONLOCAL_TEST_DB=1.
+    """
+    if os.getenv("ALLOW_NONLOCAL_TEST_DB", "").strip() in {"1", "true", "yes"}:
+        return True
+    try:
+        host = (make_url(url).host or "").lower()
+    except Exception:
+        return False
+    return host in _LOCAL_HOSTS
+
+
 def _reachable(url: str) -> bool:
     # Short connect_timeout so the skip path is fast when no DB is reachable
     # (e.g. .env points at the firewalled live DB on a dev laptop).
@@ -57,8 +78,16 @@ def _reachable(url: str) -> bool:
 def admin_engine():
     """Superuser/owner engine against the test DB. Skips integration tests if no DB."""
     url = os.environ.get("AZURE_POSTGRES_URL")
-    if not url or not _reachable(url):
-        pytest.skip("No reachable AZURE_POSTGRES_URL — integration tests skipped")
+    if not url:
+        pytest.skip("No AZURE_POSTGRES_URL — integration tests skipped")
+    if not _is_local(url):
+        pytest.skip(
+            "AZURE_POSTGRES_URL points at a non-local host — integration tests "
+            "skipped for safety (they CREATE roles + TRUNCATE tables). Use a local "
+            "Postgres, or set ALLOW_NONLOCAL_TEST_DB=1 for a disposable remote DB."
+        )
+    if not _reachable(url):
+        pytest.skip("AZURE_POSTGRES_URL not reachable — integration tests skipped")
 
     # Ensure schema is present (idempotent) before any integration test runs.
     from database.migrate import run_migrations
