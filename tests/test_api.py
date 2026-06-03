@@ -55,8 +55,11 @@ def test_auth_required_without_token():
 # ──────────────────────────────────────────────────────────────────────────
 #  /ingest
 # ──────────────────────────────────────────────────────────────────────────
+@patch("api.routes.ingest.user_repo.get_plan", return_value="pro")
+@patch("api.routes.ingest.get_conn")
 @patch("api.routes.ingest.orchestrator.run_pipeline")
-def test_ingest_pdf_success(mock_run, client):
+def test_ingest_pdf_success(mock_run, mock_conn, mock_plan, client):
+    mock_conn.return_value.__enter__.return_value = object()
     mock_run.return_value = {
         "bank": "amex",
         "statement_month": "2026-04",

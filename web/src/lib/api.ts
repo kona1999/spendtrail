@@ -567,3 +567,35 @@ export async function deleteMyAccount(confirmEmail: string): Promise<DeleteAccou
   });
   return data;
 }
+
+// ── Plan / tiers (T037) ───────────────────────────────────────────────────
+export type PlanInfo = {
+  plan: string;
+  limits: {
+    uploads_per_month: number;
+    ai_monthly_tokens: number;
+    exports: boolean;
+    ai: boolean;
+    unlimited_uploads: boolean;
+  };
+  usage: { uploads_this_month: number; ai_tokens_this_month: number };
+};
+
+export type PlanCatalogEntry = {
+  id: string;
+  name: string;
+  price_monthly: number;
+  price_yearly: number;
+  tagline: string;
+  features: string[];
+};
+
+export async function fetchPlan(): Promise<PlanInfo> {
+  const { data } = await api.get<PlanInfo>("/plan");
+  return data;
+}
+
+export async function fetchPlans(): Promise<PlanCatalogEntry[]> {
+  const { data } = await api.get<{ plans: PlanCatalogEntry[] }>("/plans");
+  return data.plans;
+}

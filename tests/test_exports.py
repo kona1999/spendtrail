@@ -21,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from api.deps.auth import current_user_id
 from api.main import app
+from api.routes.exports import require_pro
 from pipeline import exporter
 
 
@@ -139,6 +140,8 @@ def test_pdf_handles_empty_data(mock_load):
 @pytest.fixture
 def client():
     app.dependency_overrides[current_user_id] = lambda: FAKE_USER
+    # Bypass the Pro-gate here — gating is covered in test_plans.py.
+    app.dependency_overrides[require_pro] = lambda: FAKE_USER
     yield TestClient(app)
     app.dependency_overrides.clear()
 

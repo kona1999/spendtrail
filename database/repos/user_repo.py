@@ -252,6 +252,26 @@ def update_password_hash(conn, user_id: str, new_hash: str) -> None:
 
 
 # ------------------------------------------------------------------ #
+#  PLAN / TIER (T037)                                                  #
+# ------------------------------------------------------------------ #
+def get_plan(conn, user_id: str) -> str:
+    """Return the user's plan ('free'|'pro'). Defaults to 'free' if unknown."""
+    row = conn.execute(
+        text("SELECT plan FROM users WHERE id = :uid"),
+        {"uid": user_id},
+    ).fetchone()
+    return row.plan if row and row.plan else "free"
+
+
+def set_plan(conn, user_id: str, plan: str) -> None:
+    """Set the user's plan. Called by the Stripe webhook (T038) and tests."""
+    conn.execute(
+        text("UPDATE users SET plan = :plan, plan_updated_at = now() WHERE id = :uid"),
+        {"plan": plan, "uid": user_id},
+    )
+
+
+# ------------------------------------------------------------------ #
 #  GDPR — account lookup + deletion (T011)                            #
 # ------------------------------------------------------------------ #
 def get_auth_info(conn, user_id: str) -> dict | None:

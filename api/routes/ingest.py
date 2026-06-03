@@ -11,6 +11,9 @@ from pydantic import BaseModel
 
 from api.deps.auth import current_user_id
 from api.errors import APIError
+from core import plans
+from database.connection import get_conn
+from database.repos import upload_repo, user_repo
 from pipeline import orchestrator
 
 
@@ -50,6 +53,20 @@ async def ingest_pdf(
     """Run the full Bronze→Silver→Gold pipeline on the uploaded PDF."""
     if not file.filename or not file.filename.lower().endswith(".pdf"):
         raise APIError(status.HTTP_400_BAD_REQUEST, "Only PDF uploads are supported", code="bad_file_type")
+
+    # Free-plan upload cap (T037). Pro is unlimited.
+    with get_conn(user_id) as conn:
+        plan = user_repo.get_plan(conn, user_id)
+        limit = plans.uploads_per_month(plan)
+        if limit != plans.UNLIMITED:
+            used = upload_repo.count_uploads_this_month(conn, user_id)
+            if used >= limit:
+                raise APIError(
+                    status.HTTP_402_PAYMENT_REQUIRED,
+                    f"Free plan is limited to {limit} statement uploads per month "
+                    f"({used}/{limit} used). Upgrade to Pro for unlimited uploads.",
+                    code="upgrade_required",
+                )
 
     # Write to a temp file because the pipeline takes a path, not a stream
     suffix = os.path.splitext(file.filename)[1] or ".pdf"

@@ -4,6 +4,7 @@ import { useAuth } from "../contexts/AuthContext";
 import MonthSelector from "../components/MonthSelector";
 import ThemeToggle from "../components/ThemeToggle";
 import CurrencySelect from "../components/CurrencySelect";
+import PlanBadge from "../components/PlanBadge";
 import { getCurrencySymbol, setCurrencySymbol } from "../lib/format";
 import OverviewTab from "../tabs/OverviewTab";
 import IncomeExpenseTab from "../tabs/IncomeExpenseTab";
@@ -92,6 +93,7 @@ export default function Dashboard() {
         </div>
         <div className="flex items-center gap-2 sm:gap-3 text-sm">
           <span className="text-muted hidden md:inline">{user?.email}</span>
+          <PlanBadge />
           <CurrencySelect
             value={currency}
             onChange={(s) => {
