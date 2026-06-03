@@ -71,6 +71,13 @@ const FEATURES = [
 const CSS = `
   @keyframes gold-ticker { from{transform:translateX(0)} to{transform:translateX(-50%)} }
   @keyframes gold-pulse  { 0%,100%{opacity:1} 50%{opacity:0.3} }
+  @media (max-width: 767px) {
+    .login-grid  { grid-template-columns: 1fr !important; overflow-x: hidden; }
+    .login-right { display: none !important; }
+    .login-left  { padding: 28px 20px 32px !important; border-right: none !important;
+                   width: 100% !important; box-sizing: border-box !important; overflow-x: hidden; }
+    .login-left * { max-width: 100%; box-sizing: border-box; }
+  }
   .login-input {
     width:100%; padding:10px 14px; border-radius:8px; box-sizing:border-box;
     background:rgba(255,255,255,0.06); border:1px solid rgba(212,168,83,0.2);
@@ -153,13 +160,13 @@ export default function Login() {
       <style>{CSS}</style>
 
       {/* ══════════════ HERO: two-column grid ══════════════ */}
-      <div style={{
+      <div className="login-grid" style={{
         display:"grid", gridTemplateColumns:"52% 48%",
         minHeight:"100vh",
       }}>
 
         {/* ── LEFT: editorial + login ── */}
-        <div style={{
+        <div className="login-left" style={{
           padding:"36px 48px 40px",
           display:"flex", flexDirection:"column",
           borderRight:"1px solid rgba(212,168,83,0.08)",
@@ -316,7 +323,7 @@ export default function Login() {
         </div>
 
         {/* ── RIGHT: Sankey + stats ── */}
-        <div style={{
+        <div className="login-right" style={{
           padding:"36px 32px 40px", background:"#0c0a06",
           display:"flex", flexDirection:"column",
         }}>

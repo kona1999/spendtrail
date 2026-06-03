@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import { useGold } from "../hooks/useGold";
 import { useAuth } from "../contexts/AuthContext";
+import { useIsMobile } from "../hooks/useIsMobile";
+import MobileDashboard from "../mobile/MobileDashboard";
 import MonthSelector from "../components/MonthSelector";
 import ThemeToggle from "../components/ThemeToggle";
 import CurrencySelect from "../components/CurrencySelect";
@@ -64,6 +66,9 @@ const SECTION_META: Record<string, { Icon: LucideIcon; label: string }> = {
 const MONTH_AWARE = new Set(["overview", "income", "budget", "503020", "cashflow"]);
 
 export default function Dashboard() {
+  const isMobile = useIsMobile();
+  if (isMobile) return <MobileDashboard />;
+
   const { user, signOut } = useAuth();
   const [active, setActive] = useState("home");
   const [selectedMonths, setSelectedMonths] = useState<string[]>([]);
