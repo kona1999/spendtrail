@@ -113,19 +113,24 @@ export default function UploadTab() {
             {ingest.isPending ? (
               <span className="text-muted">Processing…</span>
             ) : (
-              <>
-                <span className="text-text font-medium">
-                  Drop a PDF here
-                </span>{" "}
-                <span className="text-muted">or click to browse</span>
-              </>
+              <span className="text-muted">Drop a PDF here or</span>
             )}
           </div>
-          <div className="text-xs text-muted mt-1">
+          {!ingest.isPending && (
+            <label
+              htmlFor="pdf-upload"
+              className="btn-primary mt-2 inline-block cursor-pointer"
+              onClick={(e) => e.stopPropagation()}
+            >
+              Select PDF
+            </label>
+          )}
+          <div className="text-xs text-muted mt-2">
             Amex · BofA · Chase · Discover · Citi · Zolve · HDFC · ICICI · SBI
           </div>
           <input
             ref={inputRef}
+            id="pdf-upload"
             type="file"
             accept="application/pdf,.pdf"
             className="hidden"

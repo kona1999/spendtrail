@@ -4,14 +4,10 @@
 
 banks:
   # ──────────────────────────── US BANKS ──────────────────────────── #
-  amex:
-    display_name: "American Express"
-    keywords:
-      - "American Express"
-      - "AMEX"
-      - "americanexpress.com"
-    parser: AmexParser
-
+  # chase MUST appear before amex — Chase statements contain "American
+  # Express" in fine-print (accepted networks / card comparisons) which
+  # would trigger the amex keyword before we ever reach chase.
+  # Chase keywords are unique to Chase and will never fire on an Amex PDF.
   chase:
     display_name: "Chase"
     keywords:
@@ -20,6 +16,8 @@ banks:
       - "CHASE BANK"
       - "Chase Sapphire"
       - "Chase Freedom"
+      - "Chase Total Checking"
+      - "Chase Premier Plus"
     parser: ConfigurableParser
     config:
       currency: USD
@@ -40,6 +38,14 @@ banks:
         - "FEES CHARGED"
         - "PAGE "
         - "ACCOUNT SUMMARY"
+
+  amex:
+    display_name: "American Express"
+    keywords:
+      - "American Express"
+      - "AMEX"
+      - "americanexpress.com"
+    parser: AmexParser
 
   # bofa_cc must appear BEFORE bofa — detect_bank() returns on the first keyword
   # match, so CC-specific keywords here short-circuit before the generic "Bank
