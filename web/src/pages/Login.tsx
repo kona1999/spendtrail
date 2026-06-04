@@ -1,4 +1,4 @@
-import { CSSProperties, FormEvent, useRef, useState } from "react";
+import { CSSProperties, FormEvent, useEffect, useRef, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { Turnstile, type TurnstileInstance } from "@marsidev/react-turnstile";
 import { supabase } from "../lib/supabase";
@@ -189,10 +189,22 @@ export default function Login() {
   const [cpwd, setCpwd]           = useState("");
   const [consent, setConsent]     = useState(false);
   const [captchaToken, setCaptchaToken] = useState<string|null>(null);
+  const [pendingAction, setPendingAction] = useState<"signin"|"reset"|null>(null);
   const turnstileRef = useRef<TurnstileInstance>(null);
 
   if (loading) return <div style={{padding:32, color:"rgba(240,234,214,0.4)"}}>Loading…</div>;
   if (session) return <Navigate to="/" replace />;
+
+  // ── Fire pending auth action once captcha token arrives ─────── //
+  // eslint-disable-next-line react-hooks/rules-of-hooks
+  useEffect(() => {
+    if (!captchaToken || !pendingAction) return;
+    const action = pendingAction;
+    setPendingAction(null);
+    if (action === "signin") doSignIn(captchaToken);
+    if (action === "reset")  doReset(captchaToken);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [captchaToken]);
 
   // ── Reset all state and switch mode ─────────────────────── //
   const switchTo = (m: Mode, prefillEmail?: string) => {
@@ -248,18 +260,31 @@ export default function Login() {
   };
 
   // ── Step 2: sign in ──────────────────────────────────────── //
-  const onSignIn = async (e: FormEvent) => {
+  const onSignIn = (e: FormEvent) => {
     e.preventDefault();
-    if (TURNSTILE_KEY && !captchaToken) { setMsg({kind:"err", text:"Please complete the CAPTCHA."}); return; }
+    setMsg(null);
+    if (TURNSTILE_KEY) {
+      // Trigger invisible captcha — doSignIn() fires via useEffect once token arrives
+      setCaptchaToken(null);
+      setPendingAction("signin");
+      setBusy(true);
+      turnstileRef.current?.reset();
+      turnstileRef.current?.execute();
+      return;
+    }
+    doSignIn(null);
+  };
+
+  const doSignIn = async (token: string | null) => {
     setBusy(true); setMsg(null);
     try {
       const opts: any = {};
-      if (TURNSTILE_KEY && captchaToken) opts.captchaToken = captchaToken;
+      if (token) opts.captchaToken = token;
       const {error} = await supabase.auth.signInWithPassword({email, password, options: opts});
       if (error) throw error;
     } catch(err:any) {
       setMsg({kind:"err", text:err?.message ?? "Invalid credentials."});
-      turnstileRef.current?.reset(); setCaptchaToken(null);
+      setCaptchaToken(null); setPendingAction(null);
     } finally {
       setBusy(false);
     }
@@ -291,19 +316,31 @@ export default function Login() {
   };
 
   // ── Password reset ───────────────────────────────────────── //
-  const onReset = async (e: FormEvent) => {
+  const onReset = (e: FormEvent) => {
     e.preventDefault();
-    if (TURNSTILE_KEY && !captchaToken) { setMsg({kind:"err", text:"Please complete the CAPTCHA."}); return; }
+    setMsg(null);
+    if (TURNSTILE_KEY) {
+      setCaptchaToken(null);
+      setPendingAction("reset");
+      setBusy(true);
+      turnstileRef.current?.reset();
+      turnstileRef.current?.execute();
+      return;
+    }
+    doReset(null);
+  };
+
+  const doReset = async (token: string | null) => {
     setBusy(true); setMsg(null);
     try {
       const opts: any = { redirectTo:`${window.location.origin}/` };
-      if (TURNSTILE_KEY && captchaToken) opts.captchaToken = captchaToken;
+      if (token) opts.captchaToken = token;
       const {error} = await supabase.auth.resetPasswordForEmail(email, opts);
       if (error) throw error;
       setMsg({kind:"ok", text:"If that email is registered, a reset link is on its way."});
     } catch(err:any) {
       setMsg({kind:"err", text:err?.message ?? "Something went wrong."});
-      turnstileRef.current?.reset(); setCaptchaToken(null);
+      setCaptchaToken(null); setPendingAction(null);
     } finally {
       setBusy(false);
     }
@@ -319,33 +356,14 @@ export default function Login() {
         <input className="login-input" type="email" required placeholder="you@example.com"
           value={email} onChange={e=>setEmail(e.target.value)}/>
         {TURNSTILE_KEY && (
-          <>
-            <Turnstile ref={turnstileRef} siteKey={TURNSTILE_KEY}
-              onSuccess={(token:string)=>setCaptchaToken(token)}
-              onExpire={()=>setCaptchaToken(null)}
-              options={{theme:"dark", size:"normal"}}/>
-            {!captchaToken && (
-              <div style={{fontSize:"0.72rem", color:"rgba(212,168,83,0.5)",
-                display:"flex", alignItems:"center", gap:6, marginTop:-4}}>
-                <span style={{animation:"gold-pulse 1.5s infinite", display:"inline-block",
-                  width:6, height:6, borderRadius:"50%", background:"#d4a853", flexShrink:0}}/>
-                Security check in progress…
-              </div>
-            )}
-          </>
+          <Turnstile ref={turnstileRef} siteKey={TURNSTILE_KEY}
+            onSuccess={(token:string)=>setCaptchaToken(token)}
+            onExpire={()=>{ setCaptchaToken(null); setPendingAction(null); setBusy(false); }}
+            onError={()=>{ setCaptchaToken(null); setPendingAction(null); setBusy(false);
+              setMsg({kind:"err", text:"Security check failed. Please try again."}); }}
+            options={{theme:"dark", size:"invisible", execution:"execute"}}/>
         )}
-        <button type="submit" disabled={busy || (!!TURNSTILE_KEY && !captchaToken)} style={{
-          width:"100%", padding:"11px", borderRadius:8, border:"none",
-          background: (busy || (!!TURNSTILE_KEY && !captchaToken))
-            ? "rgba(212,168,83,0.35)"
-            : "linear-gradient(135deg,#d4a853 0%,#a07830 100%)",
-          color:"#0a0a0a", fontWeight:700, fontSize:"0.88rem",
-          cursor: (busy || (!!TURNSTILE_KEY && !captchaToken)) ? "not-allowed" : "pointer",
-          boxShadow: (busy || (!!TURNSTILE_KEY && !captchaToken)) ? "none" : "0 4px 18px rgba(212,168,83,0.28)",
-          fontFamily:"inherit", transition:"all 0.18s",
-        }}>
-          {busy ? "Sending…" : !captchaToken && TURNSTILE_KEY ? "Verifying…" : "Send reset link →"}
-        </button>
+        <SubmitBtn busy={busy} label="Send reset link →" loadingLabel="Sending…"/>
         <button type="button" className="link-btn" onClick={()=>switchTo("signin")}
           style={{alignSelf:"flex-start", marginTop:4}}>← Back to sign in</button>
       </form>
@@ -484,35 +502,17 @@ export default function Login() {
           <input className="login-input" type="password" required placeholder="••••••••" autoFocus
             value={password} onChange={e=>setPassword(e.target.value)}/>
 
+          {/* Invisible Turnstile — executes programmatically on submit */}
           {TURNSTILE_KEY && (
-            <>
-              <Turnstile ref={turnstileRef} siteKey={TURNSTILE_KEY}
-                onSuccess={(token:string)=>setCaptchaToken(token)}
-                onExpire={()=>setCaptchaToken(null)}
-                options={{theme:"dark", size:"normal"}}/>
-              {!captchaToken && (
-                <div style={{fontSize:"0.72rem", color:"rgba(212,168,83,0.5)",
-                  display:"flex", alignItems:"center", gap:6, marginTop:-4}}>
-                  <span style={{animation:"gold-pulse 1.5s infinite", display:"inline-block",
-                    width:6, height:6, borderRadius:"50%", background:"#d4a853", flexShrink:0}}/>
-                  Security check in progress — button unlocks automatically…
-                </div>
-              )}
-            </>
+            <Turnstile ref={turnstileRef} siteKey={TURNSTILE_KEY}
+              onSuccess={(token:string)=>setCaptchaToken(token)}
+              onExpire={()=>{ setCaptchaToken(null); setPendingAction(null); setBusy(false); }}
+              onError={()=>{ setCaptchaToken(null); setPendingAction(null); setBusy(false);
+                setMsg({kind:"err", text:"Security check failed. Please try again."}); }}
+              options={{theme:"dark", size:"invisible", execution:"execute"}}/>
           )}
 
-          <button type="submit" disabled={busy || (!!TURNSTILE_KEY && !captchaToken)} style={{
-            width:"100%", padding:"11px", borderRadius:8, border:"none",
-            background: (busy || (!!TURNSTILE_KEY && !captchaToken))
-              ? "rgba(212,168,83,0.35)"
-              : "linear-gradient(135deg,#d4a853 0%,#a07830 100%)",
-            color:"#0a0a0a", fontWeight:700, fontSize:"0.88rem",
-            cursor: (busy || (!!TURNSTILE_KEY && !captchaToken)) ? "not-allowed" : "pointer",
-            boxShadow: (busy || (!!TURNSTILE_KEY && !captchaToken)) ? "none" : "0 4px 18px rgba(212,168,83,0.28)",
-            fontFamily:"inherit", transition:"all 0.18s",
-          }}>
-            {busy ? "Signing in…" : !captchaToken && TURNSTILE_KEY ? "Verifying…" : "Sign In →"}
-          </button>
+          <SubmitBtn busy={busy} label="Sign In →" loadingLabel="Signing in…"/>
         </form>
 
         <div style={{display:"flex", justifyContent:"space-between", marginTop:12}}>
