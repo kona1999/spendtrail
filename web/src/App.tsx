@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import Login from "./pages/Login";
 import Privacy from "./pages/Privacy";
 import Pricing from "./pages/Pricing";
+import Landing from "./pages/Landing";
 import DashboardLayout, { useMonthFilter } from "./pages/DashboardLayout";
 import DashboardHome from "./pages/DashboardHome";
 import RequireAuth from "./components/RequireAuth";
@@ -21,6 +22,7 @@ import HealthTab from "./tabs/HealthTab";
 import HomeTab from "./tabs/HomeTab";
 import TransactionsTab from "./tabs/TransactionsTab";
 import PrivacyDataTab from "./tabs/PrivacyDataTab";
+import TaxTab from "./tabs/TaxTab";
 
 // Thin wrappers that pull month filter from layout context and add padding
 function PageWrap({ children }: { children: React.ReactNode }) {
@@ -45,7 +47,8 @@ function BudgetPage() {
 export default function App() {
   return (
     <Routes>
-      <Route path="/login"   element={<Login />} />
+      <Route path="/"        element={<Landing />} />
+      <Route path="/login"   element={<Navigate to="/" replace />} />
       <Route path="/privacy" element={<Privacy />} />
       <Route path="/pricing" element={<Pricing />} />
 
@@ -56,7 +59,6 @@ export default function App() {
           </RequireAuth>
         }
       >
-        <Route index element={<Navigate to="/dashboard" replace />} />
         <Route path="/dashboard"              element={<DashboardHome />} />
         <Route path="/dashboard/upload"       element={<PageWrap><UploadTab /></PageWrap>} />
         <Route path="/dashboard/manual"       element={<PageWrap><ManualTab /></PageWrap>} />
@@ -72,6 +74,7 @@ export default function App() {
         <Route path="/dashboard/health"       element={<PageWrap><HealthTab /></PageWrap>} />
         <Route path="/dashboard/money"        element={<AccountsPage />} />
         <Route path="/dashboard/privacy-data" element={<PageWrap><PrivacyDataTab /></PageWrap>} />
+        <Route path="/dashboard/tax"          element={<PageWrap><TaxTab /></PageWrap>} />
 
         {/* Catch-all inside dashboard */}
         <Route path="*" element={<Navigate to="/dashboard" replace />} />

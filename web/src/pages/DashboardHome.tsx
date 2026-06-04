@@ -1,21 +1,193 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import type { User } from "@supabase/supabase-js";
 import {
   ChevronLeft, ChevronRight, Upload, Receipt, Bot, Trophy,
   TrendingUp, TrendingDown, ArrowUpRight, ArrowDownRight,
-  AlertTriangle, Wallet, ArrowRight,
+  AlertTriangle, Wallet, ArrowRight, PencilLine, BarChart3,
+  Target, Landmark, Waves, Scale, Repeat, HeartPulse, ShieldCheck,
+  FileText,
 } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import { useGold } from "../hooks/useGold";
 import { fetchHealthScore } from "../lib/api";
 import { fmtMoney, getCurrencySymbol } from "../lib/format";
-import { CATEGORY_PALETTE } from "../lib/palette";
+import { CATEGORY_PALETTE, colorForCategory } from "../lib/palette";
 
 type Row = Record<string, unknown>;
 
-// ── helpers ──────────────────────────────────────────────────────
+// ── animated counter ──────────────────────────────────────────────
+
+function useCountUp(target: number, duration = 700): number {
+  const [display, setDisplay] = useState(0);
+  const rafRef = useRef<number>(0);
+  useEffect(() => {
+    cancelAnimationFrame(rafRef.current);
+    const start = performance.now();
+    function tick(now: number) {
+      const t = Math.min((now - start) / duration, 1);
+      const ease = 1 - Math.pow(1 - t, 3);
+      setDisplay(target * ease);
+      if (t < 1) rafRef.current = requestAnimationFrame(tick);
+      else setDisplay(target);
+    }
+    rafRef.current = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafRef.current);
+  }, [target, duration]);
+  return display;
+}
+
+// ── sparkline ────────────────────────────────────────────────────
+
+function MiniSparkline({ nets }: { nets: number[] }) {
+  if (nets.length < 2) return null;
+  const min = Math.min(...nets);
+  const max = Math.max(...nets);
+  const range = max - min || 1;
+  const W = 150, H = 48, PAD = 6;
+  const pts = nets.map((v, i) => ({
+    x: (i / (nets.length - 1)) * W,
+    y: PAD + (H - PAD * 2) - ((v - min) / range) * (H - PAD * 2),
+  }));
+  const d = pts.reduce((acc, pt, i) => {
+    if (i === 0) return `M${pt.x},${pt.y}`;
+    const prev = pts[i - 1];
+    const cx = (prev.x + pt.x) / 2;
+    return `${acc} C${cx},${prev.y} ${cx},${pt.y} ${pt.x},${pt.y}`;
+  }, "");
+  const fillD = `${d} L${pts[pts.length - 1].x},${H} L0,${H} Z`;
+  const isUp = nets[nets.length - 1] >= nets[0];
+  const color = isUp ? "rgb(var(--color-success))" : "rgb(var(--color-danger))";
+  const last = pts[pts.length - 1];
+  return (
+    <svg width={W} height={H} className="overflow-visible">
+      <defs>
+        <linearGradient id="spark-fill" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={color} stopOpacity="0.25" />
+          <stop offset="100%" stopColor={color} stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <path d={fillD} fill="url(#spark-fill)" />
+      <path d={d} fill="none" stroke={color} strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx={last.x} cy={last.y} r="3" fill={color} />
+      <circle cx={last.x} cy={last.y} r="6" fill={color} opacity="0.2" />
+    </svg>
+  );
+}
+
+// ── stat pill ─────────────────────────────────────────────────────
+
+function StatPill({ curr, prev, goodWhenUp }: { curr: number; prev?: number; goodWhenUp: boolean }) {
+  if (prev === undefined || prev === 0) return null;
+  const change = ((curr - prev) / Math.abs(prev)) * 100;
+  if (!isFinite(change)) return null;
+  const up = change >= 0;
+  const good = up === goodWhenUp;
+  const Icon = up ? ArrowUpRight : ArrowDownRight;
+  return (
+    <span className={`stat-pill ${good ? "stat-pill-good" : "stat-pill-bad"}`} title="vs. previous month">
+      <Icon className="w-3 h-3" aria-hidden />
+      {Math.abs(change).toFixed(0)}%
+    </span>
+  );
+}
+
+// ── health ring ───────────────────────────────────────────────────
+
+function HealthRing({ score, grade }: { score: number; grade: string }) {
+  const R = 52;
+  const circ = 2 * Math.PI * R;
+  const offset = circ * (1 - score / 100);
+  const color = score >= 75 ? "#2ecc71" : score >= 60 ? "#f39c12" : score >= 45 ? "#e67e22" : "#e74c3c";
+  return (
+    <div className="flex flex-col items-center justify-center gap-1">
+      <svg width="128" height="128" viewBox="0 0 128 128" className="-rotate-90">
+        <circle cx="64" cy="64" r={R} fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="10" />
+        <circle cx="64" cy="64" r={R} fill="none" stroke={color} strokeWidth="10"
+          strokeLinecap="round" strokeDasharray={circ} strokeDashoffset={offset}
+          style={{ transition: "stroke-dashoffset 1.2s cubic-bezier(.4,0,.2,1)" }} />
+      </svg>
+      <div className="absolute flex flex-col items-center">
+        <span className="text-3xl font-black tnum" style={{ color }}>{Math.round(score)}</span>
+        <span className="text-xs text-muted font-semibold">{grade}</span>
+      </div>
+    </div>
+  );
+}
+
+// ── quick actions ─────────────────────────────────────────────────
+
+const ALL_QUICK = [
+  { to: "/dashboard/upload",       Icon: Upload,        label: "Upload",       desc: "Import statement"         },
+  { to: "/dashboard/transactions", Icon: Receipt,       label: "Transactions", desc: "Browse all"               },
+  { to: "/dashboard/manual",       Icon: PencilLine,    label: "Manual Entry", desc: "Add income or expense"    },
+  { to: "/dashboard/overview",     Icon: BarChart3,     label: "Overview",     desc: "Spending charts"          },
+  { to: "/dashboard/budget",       Icon: Target,        label: "Budget",       desc: "Budget vs actual"         },
+  { to: "/dashboard/goals",        Icon: Trophy,        label: "Goals",        desc: "Track savings"            },
+  { to: "/dashboard/ai",           Icon: Bot,           label: "Ask AI",       desc: "Chat Claude"              },
+  { to: "/dashboard/income",       Icon: TrendingUp,    label: "Income",       desc: "Income vs expenses"       },
+  { to: "/dashboard/cashflow",     Icon: Waves,         label: "Cash Flow",    desc: "Where your money flows"   },
+  { to: "/dashboard/503020",       Icon: Scale,         label: "50/30/20",     desc: "Needs, wants, savings"    },
+  { to: "/dashboard/subs",         Icon: Repeat,        label: "Subscriptions",desc: "Recurring bills"          },
+  { to: "/dashboard/health",       Icon: HeartPulse,    label: "Health Score", desc: "Financial health"         },
+  { to: "/dashboard/money",        Icon: Landmark,      label: "Accounts",     desc: "Balances & net worth"     },
+  { to: "/dashboard/tax",          Icon: FileText,      label: "Tax Report",   desc: "Tax summary"              },
+  { to: "/dashboard/privacy-data", Icon: ShieldCheck,   label: "Privacy",      desc: "Privacy & delete account" },
+];
+
+const DEFAULTS = [
+  "/dashboard/upload",
+  "/dashboard/transactions",
+  "/dashboard/ai",
+  "/dashboard/goals",
+];
+
+const USAGE_KEY = "spendtrail_feature_usage";
+
+function recordUsage(route: string) {
+  try {
+    const data: Record<string, number> = JSON.parse(localStorage.getItem(USAGE_KEY) ?? "{}");
+    data[route] = (data[route] ?? 0) + 1;
+    localStorage.setItem(USAGE_KEY, JSON.stringify(data));
+  } catch { /* ignore storage errors */ }
+}
+
+function topQuick() {
+  try {
+    const data: Record<string, number> = JSON.parse(localStorage.getItem(USAGE_KEY) ?? "{}");
+    const hasData = Object.keys(data).length > 0;
+    if (!hasData) return ALL_QUICK.filter((q) => DEFAULTS.includes(q.to));
+    return [...ALL_QUICK]
+      .sort((a, b) => (data[b.to] ?? 0) - (data[a.to] ?? 0))
+      .slice(0, 4);
+  } catch {
+    return ALL_QUICK.filter((q) => DEFAULTS.includes(q.to));
+  }
+}
+
+// ── category bar ──────────────────────────────────────────────────
+
+function CategoryBar({ label, amount, max, sym, idx }: {
+  label: string; amount: number; max: number; sym: string; idx: number;
+}) {
+  const pct = max > 0 ? (amount / max) * 100 : 0;
+  const color = CATEGORY_PALETTE[idx % CATEGORY_PALETTE.length];
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center justify-between text-xs">
+        <span className="text-muted truncate max-w-[120px]">{label}</span>
+        <span className="font-semibold tnum">{fmtMoney(amount, sym)}</span>
+      </div>
+      <div className="h-1.5 rounded-full bg-border overflow-hidden">
+        <div className="h-full rounded-full transition-all duration-700"
+          style={{ width: `${pct}%`, background: color, boxShadow: `0 0 6px ${color}55` }} />
+      </div>
+    </div>
+  );
+}
+
+// ── helpers ───────────────────────────────────────────────────────
 
 function greetingName(user: User | null): string {
   const meta = (user?.user_metadata ?? {}) as Record<string, unknown>;
@@ -36,83 +208,6 @@ function todayLabel(): string {
   return new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
 }
 
-function TrendBadge({ curr, prev, goodWhenUp }: { curr: number; prev?: number; goodWhenUp: boolean }) {
-  if (!prev || prev === 0) return null;
-  const change = ((curr - prev) / Math.abs(prev)) * 100;
-  if (!isFinite(change)) return null;
-  const up = change >= 0;
-  const good = up === goodWhenUp;
-  const Icon = up ? ArrowUpRight : ArrowDownRight;
-  return (
-    <span className={`inline-flex items-center gap-0.5 text-xs font-semibold ${good ? "text-success" : "text-danger"}`}>
-      <Icon className="w-3 h-3" aria-hidden /> {Math.abs(change).toFixed(0)}%
-    </span>
-  );
-}
-
-// ── health score ring ─────────────────────────────────────────────
-
-function HealthRing({ score, grade }: { score: number; grade: string }) {
-  const R = 52;
-  const circ = 2 * Math.PI * R;
-  const offset = circ * (1 - score / 100);
-  const color = score >= 75 ? "#2ecc71" : score >= 60 ? "#f39c12" : score >= 45 ? "#e67e22" : "#e74c3c";
-
-  return (
-    <div className="flex flex-col items-center justify-center gap-1">
-      <svg width="128" height="128" viewBox="0 0 128 128" className="-rotate-90">
-        <circle cx="64" cy="64" r={R} fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="10" />
-        <circle
-          cx="64" cy="64" r={R} fill="none"
-          stroke={color} strokeWidth="10"
-          strokeLinecap="round"
-          strokeDasharray={circ}
-          strokeDashoffset={offset}
-          style={{
-            transition: "stroke-dashoffset 1.2s cubic-bezier(.4,0,.2,1)",
-          }}
-        />
-      </svg>
-      <div className="absolute flex flex-col items-center">
-        <span className="text-3xl font-black tnum" style={{ color }}>{Math.round(score)}</span>
-        <span className="text-xs text-muted font-semibold">{grade}</span>
-      </div>
-    </div>
-  );
-}
-
-// ── quick actions ──────────────────────────────────────────────────
-
-const QUICK = [
-  { to: "/dashboard/upload",       Icon: Upload,  label: "Upload",      desc: "Import statement" },
-  { to: "/dashboard/transactions", Icon: Receipt, label: "Transactions",desc: "Browse all"       },
-  { to: "/dashboard/ai",           Icon: Bot,     label: "Ask AI",      desc: "Chat Claude"      },
-  { to: "/dashboard/goals",        Icon: Trophy,  label: "Goals",       desc: "Track savings"    },
-];
-
-// ── mini category bar ──────────────────────────────────────────────
-
-function CategoryBar({ label, amount, max, sym, idx }: {
-  label: string; amount: number; max: number; sym: string; idx: number;
-}) {
-  const pct = max > 0 ? (amount / max) * 100 : 0;
-  const color = CATEGORY_PALETTE[idx % CATEGORY_PALETTE.length];
-  return (
-    <div className="space-y-1">
-      <div className="flex items-center justify-between text-xs">
-        <span className="text-muted truncate max-w-[120px]">{label}</span>
-        <span className="font-semibold tnum">{fmtMoney(amount, sym)}</span>
-      </div>
-      <div className="h-1.5 rounded-full bg-border overflow-hidden">
-        <div
-          className="h-full rounded-full transition-all duration-700"
-          style={{ width: `${pct}%`, background: color }}
-        />
-      </div>
-    </div>
-  );
-}
-
 // ── main component ─────────────────────────────────────────────────
 
 export default function DashboardHome() {
@@ -120,34 +215,56 @@ export default function DashboardHome() {
   const navigate = useNavigate();
   const sym = getCurrencySymbol();
 
-  const totals  = useGold("monthly_totals");
-  const income  = useGold("income_summary");
+  const totals    = useGold("monthly_totals");
+  const income    = useGold("income_summary");
   const catTotals = useGold("category_totals");
-  const allTx  = useGold("all_transactions");
-  const health = useQuery({ queryKey: ["health_score", 3], queryFn: () => fetchHealthScore(3) });
+  const allTx     = useGold("all_transactions");
+  const health    = useQuery({ queryKey: ["health_score", 3], queryFn: () => fetchHealthScore(3) });
 
   const [selMonth, setSelMonth] = useState<string | null>(null);
 
-  // build month map
   const { map, months } = useMemo(() => {
     const tRows = (totals.data?.rows ?? []) as Row[];
     const iRows = (income.data?.rows ?? []) as Row[];
     const map = new Map<string, { income: number; expense: number }>();
-    const ensure = (ym: string) => { let v = map.get(ym); if (!v) map.set(ym, (v = { income: 0, expense: 0 })); return v; };
-    for (const r of tRows) { const ym = String(r.year_month ?? ""); if (ym) ensure(ym).expense += Number(r.debit ?? 0); }
-    for (const r of iRows) { const ym = String(r.year_month ?? ""); if (ym) ensure(ym).income += Number(r.total_income ?? 0); }
+    const ensure = (ym: string) => {
+      let v = map.get(ym);
+      if (!v) map.set(ym, (v = { income: 0, expense: 0 }));
+      return v;
+    };
+    for (const r of tRows) {
+      const ym = String(r.year_month ?? "");
+      if (ym) ensure(ym).expense += Number(r.debit ?? 0);
+    }
+    for (const r of iRows) {
+      const ym = String(r.year_month ?? "");
+      if (ym) ensure(ym).income += Number(r.total_income ?? 0);
+    }
     return { map, months: [...map.keys()].sort() };
   }, [totals.data, income.data]);
 
   const activeMonth = selMonth && months.includes(selMonth) ? selMonth : months[months.length - 1];
-  const idx  = activeMonth ? months.indexOf(activeMonth) : -1;
-  const curr = activeMonth ? map.get(activeMonth) : undefined;
-  const prev = idx > 0 ? map.get(months[idx - 1]) : undefined;
-  const net  = curr ? curr.income - curr.expense : 0;
-  const deficit = net < 0;
-  const savingsRate = curr && curr.income > 0 ? ((net / curr.income) * 100) : null;
+  const idx       = activeMonth ? months.indexOf(activeMonth) : -1;
+  const curr      = activeMonth ? map.get(activeMonth) : undefined;
+  const prev      = idx > 0 ? map.get(months[idx - 1]) : undefined;
+  const net       = curr ? curr.income - curr.expense : 0;
+  const deficit   = net < 0;
+  const savingsRate = curr && curr.income > 0 ? (net / curr.income) * 100 : null;
 
-  // recent transactions (last 8)
+  // sparkline: last 6 months of net values
+  const sparklineNets = useMemo(() => {
+    const slice = months.slice(-6);
+    return slice.map((m) => {
+      const d = map.get(m);
+      return d ? d.income - d.expense : 0;
+    });
+  }, [months, map]);
+
+  // animated counters
+  const animatedNet     = useCountUp(net,              700);
+  const animatedIncome  = useCountUp(curr?.income  ?? 0, 700);
+  const animatedExpense = useCountUp(curr?.expense ?? 0, 700);
+
   const recentTx = useMemo(() => {
     const rows = (allTx.data?.rows ?? []) as Row[];
     return [...rows]
@@ -155,12 +272,11 @@ export default function DashboardHome() {
       .slice(0, 8);
   }, [allTx.data]);
 
-  // top categories (by total spend, top 5)
   const topCats = useMemo(() => {
     const rows = (catTotals.data?.rows ?? []) as Row[];
     return [...rows]
-      .map(r => ({ label: String(r.category ?? ""), amount: Number(r.total_spent ?? 0) }))
-      .filter(r => r.amount > 0)
+      .map((r) => ({ label: String(r.category ?? ""), amount: Number(r.total_spent ?? 0) }))
+      .filter((r) => r.amount > 0)
       .sort((a, b) => b.amount - a.amount)
       .slice(0, 5);
   }, [catTotals.data]);
@@ -169,17 +285,19 @@ export default function DashboardHome() {
   const loading = totals.isLoading || income.isLoading;
   const noData  = !loading && months.length === 0;
 
+  // Computed once per mount from fresh localStorage — updates on next visit after usage
+  const [quickChips] = useState(() => topQuick());
+
   return (
     <div className="relative min-h-full">
-      {/* Background gradient orb */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0 overflow-hidden"
-      >
-        <div className="absolute -top-40 -left-40 w-[600px] h-[600px] rounded-full opacity-[0.04]"
-          style={{ background: "radial-gradient(circle, #e6a817 0%, transparent 70%)" }} />
-        <div className="absolute top-1/2 right-0 w-[400px] h-[400px] rounded-full opacity-[0.03]"
-          style={{ background: "radial-gradient(circle, #3b82f6 0%, transparent 70%)" }} />
+      {/* Background ambient orbs */}
+      <div aria-hidden className="pointer-events-none fixed inset-0 overflow-hidden -z-10">
+        <div className="absolute -top-32 -left-32 w-[700px] h-[700px] rounded-full opacity-[0.06]"
+          style={{ background: "radial-gradient(circle, #e6a817 0%, transparent 65%)" }} />
+        <div className="absolute bottom-0 right-[-100px] w-[500px] h-[500px] rounded-full opacity-[0.04]"
+          style={{ background: "radial-gradient(circle, #3b82f6 0%, transparent 65%)" }} />
+        <div className="absolute top-1/3 left-1/2 w-[300px] h-[300px] rounded-full opacity-[0.03]"
+          style={{ background: "radial-gradient(circle, #8b5cf6 0%, transparent 65%)" }} />
       </div>
 
       <div className="relative px-6 py-6 space-y-6 max-w-7xl mx-auto">
@@ -187,15 +305,12 @@ export default function DashboardHome() {
         {/* ── Greeting row ── */}
         <div className="animate-fade-up flex items-center justify-between">
           <div>
-            <h1 className="text-2xl font-bold">
-              Welcome back, {greetingName(user)} 👋
-            </h1>
+            <h1 className="text-2xl font-bold">Welcome back, {greetingName(user)} 👋</h1>
             <p className="text-sm text-muted mt-0.5">{todayLabel()}</p>
           </div>
 
-          {/* Month stepper */}
           {months.length > 0 && (
-            <div className="flex items-center gap-2 bg-panel border border-border rounded-xl px-3 py-2">
+            <div className="flex items-center gap-1 bg-panel border border-border rounded-xl px-3 py-2">
               <button onClick={() => idx > 0 && setSelMonth(months[idx - 1])}
                 disabled={idx <= 0}
                 className="p-1 rounded disabled:opacity-30 hover:bg-border transition-colors"
@@ -234,34 +349,35 @@ export default function DashboardHome() {
         {!noData && (
           <div className="animate-fade-up delay-75 grid grid-cols-1 lg:grid-cols-3 gap-4">
 
-            {/* Net balance — spans 2 cols */}
-            <div className="lg:col-span-2 panel relative overflow-hidden">
-              {/* Glow behind number */}
-              <div aria-hidden className="pointer-events-none absolute -top-8 -left-8 w-48 h-48 rounded-full opacity-[0.08]"
-                style={{ background: deficit ? "radial-gradient(circle,#ff6b6b,transparent)" : "radial-gradient(circle,#e6a817,transparent)" }} />
+            {/* Net balance card */}
+            <div className={`lg:col-span-2 relative overflow-hidden border border-border rounded-2xl p-6 ${deficit ? "hero-deficit" : "hero-surplus"}`}>
+              {/* Sparkline top-right */}
+              <div className="absolute top-4 right-5 opacity-70">
+                <MiniSparkline nets={sparklineNets} />
+              </div>
 
               <div className="relative">
-                <div className="flex items-center justify-between mb-1">
+                <div className="flex items-center gap-2 mb-1">
                   <span className="text-xs font-semibold uppercase tracking-widest text-muted">Net Balance</span>
-                  {deficit && <AlertTriangle className="w-4 h-4 text-danger" aria-hidden />}
+                  {deficit && <AlertTriangle className="w-3.5 h-3.5 text-danger" aria-hidden />}
                 </div>
 
                 {loading ? (
                   <div className="h-16 flex items-center">
-                    <div className="h-4 w-48 bg-border rounded animate-pulse" />
+                    <div className="h-6 w-56 bg-border rounded animate-pulse" />
                   </div>
                 ) : (
                   <>
-                    <div className="text-6xl font-black tnum leading-none mt-2"
+                    <div key={activeMonth} className="text-6xl font-black tnum leading-none mt-2 animate-num"
                       style={{ color: deficit ? "rgb(var(--color-danger))" : "#e6a817" }}>
-                      {deficit ? "−" : ""}{fmtMoney(Math.abs(net), sym)}
+                      {deficit ? "−" : ""}{fmtMoney(Math.abs(animatedNet), sym)}
                     </div>
-                    <div className="flex items-center gap-3 mt-3 text-sm text-muted">
-                      <span>{deficit ? "Deficit" : "Surplus"} this month</span>
-                      <TrendBadge curr={net} prev={prev ? prev.income - prev.expense : undefined} goodWhenUp />
+                    <div className="flex items-center flex-wrap gap-2 mt-3">
+                      <span className="text-sm text-muted">{deficit ? "Deficit" : "Surplus"} this month</span>
+                      <StatPill curr={net} prev={prev ? prev.income - prev.expense : undefined} goodWhenUp />
                       {savingsRate !== null && (
-                        <span className={`font-semibold ${savingsRate >= 0 ? "text-success" : "text-danger"}`}>
-                          {savingsRate >= 0 ? "+" : ""}{savingsRate.toFixed(1)}% savings rate
+                        <span className={`stat-pill ${savingsRate >= 0 ? "stat-pill-good" : "stat-pill-bad"}`}>
+                          {savingsRate >= 0 ? "+" : ""}{savingsRate.toFixed(1)}% saved
                         </span>
                       )}
                     </div>
@@ -270,29 +386,32 @@ export default function DashboardHome() {
 
                 {/* Income / Expense pills */}
                 {!loading && curr && (
-                  <div className="flex gap-3 mt-4">
-                    <div className="glass rounded-xl px-4 py-2.5 flex items-center gap-2.5">
-                      <TrendingUp className="w-4 h-4 text-success shrink-0" aria-hidden />
+                  <div className="flex flex-wrap gap-3 mt-5">
+                    <div className="glass rounded-xl px-4 py-3 flex items-center gap-3">
+                      <div className="w-8 h-8 rounded-lg bg-success/15 flex items-center justify-center shrink-0">
+                        <TrendingUp className="w-4 h-4 text-success" aria-hidden />
+                      </div>
                       <div>
-                        <p className="text-[10px] text-muted uppercase tracking-wide">Income</p>
-                        <p className="text-base font-bold tnum" style={{ color: "#e6a817" }}>
-                          {fmtMoney(curr.income, sym)}
+                        <p className="text-[10px] text-muted uppercase tracking-widest font-semibold">Income</p>
+                        <p className="text-lg font-bold tnum" style={{ color: "#e6a817" }}>
+                          {fmtMoney(animatedIncome, sym)}
                         </p>
                       </div>
-                      <TrendBadge curr={curr.income} prev={prev?.income} goodWhenUp />
+                      <StatPill curr={curr.income} prev={prev?.income} goodWhenUp />
                     </div>
-                    <div className="glass rounded-xl px-4 py-2.5 flex items-center gap-2.5">
-                      <TrendingDown className="w-4 h-4 text-muted shrink-0" aria-hidden />
-                      <div>
-                        <p className="text-[10px] text-muted uppercase tracking-wide">Expenses</p>
-                        <p className="text-base font-bold tnum">{fmtMoney(curr.expense, sym)}</p>
+                    <div className="glass rounded-xl px-4 py-3 flex items-center gap-3">
+                      <div className="w-8 h-8 rounded-lg bg-muted/10 flex items-center justify-center shrink-0">
+                        <TrendingDown className="w-4 h-4 text-muted" aria-hidden />
                       </div>
-                      <TrendBadge curr={curr.expense} prev={prev?.expense} goodWhenUp={false} />
+                      <div>
+                        <p className="text-[10px] text-muted uppercase tracking-widest font-semibold">Expenses</p>
+                        <p className="text-lg font-bold tnum">{fmtMoney(animatedExpense, sym)}</p>
+                      </div>
+                      <StatPill curr={curr.expense} prev={prev?.expense} goodWhenUp={false} />
                     </div>
                   </div>
                 )}
 
-                {/* Zero-income nudge */}
                 {!loading && curr && curr.income === 0 && (
                   <button onClick={() => navigate("/dashboard/manual")}
                     className="mt-3 flex items-center gap-2 text-xs text-muted hover:text-accent transition-colors">
@@ -328,20 +447,19 @@ export default function DashboardHome() {
           </div>
         )}
 
-        {/* ── Quick actions ── */}
-        <div className="animate-fade-up delay-150 grid grid-cols-2 sm:grid-cols-4 gap-3">
-          {QUICK.map(({ to, Icon, label, desc }) => (
-            <button key={to} onClick={() => navigate(to)}
-              className="panel flex flex-col gap-3 text-left hover:-translate-y-1 hover:border-accent hover:shadow-lg hover:shadow-accent/10 transition-all duration-200 group">
-              <div className="w-9 h-9 rounded-lg bg-accent/10 flex items-center justify-center group-hover:bg-accent/20 transition-colors">
-                <Icon className="w-4 h-4 text-accent" aria-hidden />
-              </div>
-              <div>
-                <p className="font-semibold text-sm group-hover:text-accent transition-colors">{label}</p>
-                <p className="text-xs text-muted">{desc}</p>
-              </div>
-            </button>
-          ))}
+        {/* ── Quick actions chip strip (top 4 by usage, defaults first visit) ── */}
+        <div className="animate-fade-up delay-150">
+          <p className="text-[10px] font-semibold text-muted uppercase tracking-widest mb-2.5">Quick access</p>
+          <div className="flex gap-2">
+            {quickChips.map(({ to, Icon, label, desc }) => (
+              <button key={to} title={desc}
+                onClick={() => { recordUsage(to); navigate(to); }}
+                className="action-chip group">
+                <Icon className="w-3.5 h-3.5 text-accent group-hover:scale-110 transition-transform shrink-0" aria-hidden />
+                <span>{label}</span>
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* ── Lower grid: recent tx + top categories ── */}
@@ -375,16 +493,25 @@ export default function DashboardHome() {
             ) : (
               <div className="divide-y divide-border -mx-4">
                 {recentTx.map((tx, i) => {
-                  const amount  = Number(tx.amount ?? 0);
+                  const amount   = Number(tx.amount ?? 0);
                   const isCredit = String(tx.type ?? "").toLowerCase() === "credit";
+                  const catLabel = String(tx.category ?? "");
+                  const color    = colorForCategory(catLabel, topCats.findIndex((c) => c.label === catLabel) >= 0
+                    ? topCats.findIndex((c) => c.label === catLabel)
+                    : i);
                   return (
-                    <div key={i} className="flex items-center gap-3 px-4 py-2.5 hover:bg-panel/50 transition-colors">
-                      <div className="w-8 h-8 rounded-lg bg-accent/10 flex items-center justify-center shrink-0 text-xs font-bold text-accent uppercase">
-                        {String(tx.category ?? "?")[0]}
+                    <div key={i}
+                      className="relative flex items-center gap-3 px-4 py-2.5 hover:bg-accent/5 transition-colors group cursor-default">
+                      {/* Left color bar on hover */}
+                      <div className="absolute left-0 top-0 bottom-0 w-0.5 rounded-r opacity-0 group-hover:opacity-100 transition-opacity"
+                        style={{ background: color }} />
+                      <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 text-xs font-bold uppercase"
+                        style={{ background: color + "22", color }}>
+                        {catLabel[0] ?? "?"}
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-medium truncate">{String(tx.description ?? tx.merchant ?? "—")}</p>
-                        <p className="text-xs text-muted">{String(tx.category ?? "")} · {String(tx.date ?? "")}</p>
+                        <p className="text-xs text-muted">{catLabel} · {String(tx.date ?? "")}</p>
                       </div>
                       <span className={`text-sm font-semibold tnum shrink-0 ${isCredit ? "text-success" : ""}`}>
                         {isCredit ? "+" : "−"}{fmtMoney(Math.abs(amount), sym)}
