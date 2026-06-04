@@ -17,6 +17,7 @@ name: deploy
 #   AZURE_RESOURCE_GROUP   Resource group, e.g. spendtrail-rg
 #   VITE_SUPABASE_URL      Supabase project URL (baked into React bundle)
 #   VITE_SUPABASE_ANON_KEY Supabase anon key  (baked into React bundle)
+#   VITE_TURNSTILE_SITE_KEY Cloudflare Turnstile public site key (baked into React bundle)
 
 on:
   workflow_dispatch:
@@ -65,6 +66,7 @@ jobs:
             VITE_SUPABASE_URL=${{ secrets.VITE_SUPABASE_URL }}
             VITE_SUPABASE_ANON_KEY=${{ secrets.VITE_SUPABASE_ANON_KEY }}
             VITE_API_URL=/api
+            VITE_TURNSTILE_SITE_KEY=${{ secrets.VITE_TURNSTILE_SITE_KEY }}
           # Layer cache backed by GitHub Actions cache — cuts build ~60 s on
           # unchanged deps (node_modules + pip packages).
           cache-from: type=gha
