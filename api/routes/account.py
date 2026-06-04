@@ -6,7 +6,10 @@ against accidental or CSRF-driven deletion, the caller must echo their own
 email address in the request body; it must match the account on file.
 """
 
-from fastapi import APIRouter, Depends, Query, status
+import os
+
+import httpx
+from fastapi import APIRouter, Body, Depends, Query, status
 from pydantic import BaseModel
 
 from api.deps.auth import current_user_id
@@ -17,6 +20,28 @@ from database.repos import user_repo
 from pipeline.account_deletion import delete_account
 
 router = APIRouter(prefix="/account", tags=["account"])
+
+
+@router.post("/verify-captcha")
+def verify_captcha(token: str = Body(..., embed=True)) -> dict:
+    """Verify a Cloudflare Turnstile token server-side during signup.
+    Uses CLOUDFLARE_TURNSTILE_SECRET_KEY env var.
+    Returns {"success": true} when valid, {"success": false} when invalid.
+    If the secret key is not configured (dev), skips verification and returns success.
+    """
+    secret = os.environ.get("CLOUDFLARE_TURNSTILE_SECRET_KEY", "")
+    if not secret:
+        return {"success": True}  # Dev mode — no key configured, skip
+    try:
+        resp = httpx.post(
+            "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+            data={"secret": secret, "response": token},
+            timeout=5,
+        )
+        data = resp.json()
+        return {"success": bool(data.get("success", False))}
+    except Exception:
+        return {"success": False}
 
 
 @router.get("/check-email")
