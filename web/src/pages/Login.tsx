@@ -319,12 +319,33 @@ export default function Login() {
         <input className="login-input" type="email" required placeholder="you@example.com"
           value={email} onChange={e=>setEmail(e.target.value)}/>
         {TURNSTILE_KEY && (
-          <Turnstile ref={turnstileRef} siteKey={TURNSTILE_KEY}
-            onSuccess={(token:string)=>setCaptchaToken(token)}
-            onExpire={()=>setCaptchaToken(null)}
-            options={{theme:"dark", size:"normal"}}/>
+          <>
+            <Turnstile ref={turnstileRef} siteKey={TURNSTILE_KEY}
+              onSuccess={(token:string)=>setCaptchaToken(token)}
+              onExpire={()=>setCaptchaToken(null)}
+              options={{theme:"dark", size:"normal"}}/>
+            {!captchaToken && (
+              <div style={{fontSize:"0.72rem", color:"rgba(212,168,83,0.5)",
+                display:"flex", alignItems:"center", gap:6, marginTop:-4}}>
+                <span style={{animation:"gold-pulse 1.5s infinite", display:"inline-block",
+                  width:6, height:6, borderRadius:"50%", background:"#d4a853", flexShrink:0}}/>
+                Security check in progress…
+              </div>
+            )}
+          </>
         )}
-        <SubmitBtn busy={busy} label="Send reset link →" loadingLabel="Sending…"/>
+        <button type="submit" disabled={busy || (!!TURNSTILE_KEY && !captchaToken)} style={{
+          width:"100%", padding:"11px", borderRadius:8, border:"none",
+          background: (busy || (!!TURNSTILE_KEY && !captchaToken))
+            ? "rgba(212,168,83,0.35)"
+            : "linear-gradient(135deg,#d4a853 0%,#a07830 100%)",
+          color:"#0a0a0a", fontWeight:700, fontSize:"0.88rem",
+          cursor: (busy || (!!TURNSTILE_KEY && !captchaToken)) ? "not-allowed" : "pointer",
+          boxShadow: (busy || (!!TURNSTILE_KEY && !captchaToken)) ? "none" : "0 4px 18px rgba(212,168,83,0.28)",
+          fontFamily:"inherit", transition:"all 0.18s",
+        }}>
+          {busy ? "Sending…" : !captchaToken && TURNSTILE_KEY ? "Verifying…" : "Send reset link →"}
+        </button>
         <button type="button" className="link-btn" onClick={()=>switchTo("signin")}
           style={{alignSelf:"flex-start", marginTop:4}}>← Back to sign in</button>
       </form>
@@ -464,13 +485,34 @@ export default function Login() {
             value={password} onChange={e=>setPassword(e.target.value)}/>
 
           {TURNSTILE_KEY && (
-            <Turnstile ref={turnstileRef} siteKey={TURNSTILE_KEY}
-              onSuccess={(token:string)=>setCaptchaToken(token)}
-              onExpire={()=>setCaptchaToken(null)}
-              options={{theme:"dark", size:"normal"}}/>
+            <>
+              <Turnstile ref={turnstileRef} siteKey={TURNSTILE_KEY}
+                onSuccess={(token:string)=>setCaptchaToken(token)}
+                onExpire={()=>setCaptchaToken(null)}
+                options={{theme:"dark", size:"normal"}}/>
+              {!captchaToken && (
+                <div style={{fontSize:"0.72rem", color:"rgba(212,168,83,0.5)",
+                  display:"flex", alignItems:"center", gap:6, marginTop:-4}}>
+                  <span style={{animation:"gold-pulse 1.5s infinite", display:"inline-block",
+                    width:6, height:6, borderRadius:"50%", background:"#d4a853", flexShrink:0}}/>
+                  Security check in progress — button unlocks automatically…
+                </div>
+              )}
+            </>
           )}
 
-          <SubmitBtn busy={busy} label="Sign In →" loadingLabel="Signing in…"/>
+          <button type="submit" disabled={busy || (!!TURNSTILE_KEY && !captchaToken)} style={{
+            width:"100%", padding:"11px", borderRadius:8, border:"none",
+            background: (busy || (!!TURNSTILE_KEY && !captchaToken))
+              ? "rgba(212,168,83,0.35)"
+              : "linear-gradient(135deg,#d4a853 0%,#a07830 100%)",
+            color:"#0a0a0a", fontWeight:700, fontSize:"0.88rem",
+            cursor: (busy || (!!TURNSTILE_KEY && !captchaToken)) ? "not-allowed" : "pointer",
+            boxShadow: (busy || (!!TURNSTILE_KEY && !captchaToken)) ? "none" : "0 4px 18px rgba(212,168,83,0.28)",
+            fontFamily:"inherit", transition:"all 0.18s",
+          }}>
+            {busy ? "Signing in…" : !captchaToken && TURNSTILE_KEY ? "Verifying…" : "Sign In →"}
+          </button>
         </form>
 
         <div style={{display:"flex", justifyContent:"space-between", marginTop:12}}>
