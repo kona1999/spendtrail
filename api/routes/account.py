@@ -6,16 +6,37 @@ against accidental or CSRF-driven deletion, the caller must echo their own
 email address in the request body; it must match the account on file.
 """
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from pydantic import BaseModel
 
 from api.deps.auth import current_user_id
 from api.errors import APIError
+from dashboard.supabase_client import get_supabase_admin
 from database.connection import get_conn
 from database.repos import user_repo
 from pipeline.account_deletion import delete_account
 
 router = APIRouter(prefix="/account", tags=["account"])
+
+
+@router.get("/check-email")
+def check_email(email: str = Query(...)) -> dict:
+    """Public — checks whether a Supabase account exists for the given email.
+    Used by the 2-step login flow. Intentionally reveals registration status per UX design.
+    Returns exists=None when the admin key is not configured (graceful dev fallback).
+    """
+    if not email or "@" not in email:
+        return {"exists": False, "first_name": ""}
+    try:
+        admin = get_supabase_admin()
+        res = admin.auth.admin.get_user_by_email(email.strip().lower())
+        if res and res.user:
+            fn = (res.user.user_metadata or {}).get("first_name", "")
+            return {"exists": True, "first_name": fn}
+        return {"exists": False, "first_name": ""}
+    except Exception:
+        # Admin key not configured or lookup failed — caller falls back to direct sign-in.
+        return {"exists": None, "first_name": ""}
 
 
 class DeleteAccountRequest(BaseModel):

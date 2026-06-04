@@ -1,13 +1,15 @@
-import { FormEvent, useState } from "react";
+import { CSSProperties, FormEvent, useRef, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
+import { Turnstile, type TurnstileInstance } from "@marsidev/react-turnstile";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../contexts/AuthContext";
 import Brand from "../components/Brand";
 import Plot from "../components/Plot";
 
 type Mode = "signin" | "signup" | "reset";
+type SigninStep = "email" | "password" | "notfound";
 
-// ── Demo Sankey trace ────────────────────────────────────────────── //
+// ── Demo Sankey trace ─────────────────────────────────────────────── //
 const SANKEY_TRACE: any = {
   type: "sankey",
   arrangement: "snap",
@@ -35,7 +37,6 @@ const SANKEY_TRACE: any = {
 };
 
 const CHART_H = 400;
-
 const SANKEY_LAYOUT: any = {
   paper_bgcolor: "rgba(0,0,0,0)",
   plot_bgcolor:  "rgba(0,0,0,0)",
@@ -68,6 +69,9 @@ const FEATURES = [
     desc:"Upload PDF statements. Your credentials never leave your device." },
 ];
 
+const TURNSTILE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY ?? "";
+
+// ── CSS ──────────────────────────────────────────────────────────── //
 const CSS = `
   @keyframes gold-ticker { from{transform:translateX(0)} to{transform:translateX(-50%)} }
   @keyframes gold-pulse  { 0%,100%{opacity:1} 50%{opacity:0.3} }
@@ -77,6 +81,7 @@ const CSS = `
     .login-left  { padding: 28px 20px 32px !important; border-right: none !important;
                    width: 100% !important; box-sizing: border-box !important; overflow-x: hidden; }
     .login-left * { max-width: 100%; box-sizing: border-box; }
+    .name-row    { grid-template-columns: 1fr !important; }
   }
   .login-input {
     width:100%; padding:10px 14px; border-radius:8px; box-sizing:border-box;
@@ -95,88 +100,428 @@ const CSS = `
     background:rgba(212,168,83,0.05) !important;
     border-color:rgba(212,168,83,0.18) !important;
   }
+  .google-btn:hover:not(:disabled) {
+    border-color:rgba(255,255,255,0.22) !important;
+    color:rgba(240,234,214,0.8) !important;
+  }
 `;
 
+// ── Small helpers ─────────────────────────────────────────────────── //
+const lbl: CSSProperties = {
+  fontSize: "0.71rem",
+  color: "rgba(240,234,214,0.38)",
+  letterSpacing: "0.04em",
+  marginBottom: 3,
+};
+
+function FieldLabel({ children }: { children: React.ReactNode }) {
+  return <div style={lbl}>{children}</div>;
+}
+
+function SubmitBtn({ busy, label, loadingLabel }: { busy: boolean; label: string; loadingLabel: string }) {
+  return (
+    <button type="submit" disabled={busy} style={{
+      width:"100%", padding:"11px", borderRadius:8, border:"none",
+      background: busy ? "rgba(212,168,83,0.35)" : "linear-gradient(135deg,#d4a853 0%,#a07830 100%)",
+      color:"#0a0a0a", fontWeight:700, fontSize:"0.88rem",
+      cursor: busy ? "not-allowed" : "pointer",
+      boxShadow: busy ? "none" : "0 4px 18px rgba(212,168,83,0.28)",
+      fontFamily:"inherit", transition:"all 0.18s",
+    }}>
+      {busy ? loadingLabel : label}
+    </button>
+  );
+}
+
+function GoogleBtn({ onClick, busy }: { onClick: () => void; busy: boolean }) {
+  return (
+    <button type="button" className="google-btn" onClick={onClick} disabled={busy} style={{
+      width:"100%", padding:"10px", borderRadius:8,
+      background:"transparent", border:"1px solid rgba(255,255,255,0.1)",
+      color:"rgba(240,234,214,0.55)", fontSize:"0.84rem",
+      cursor: busy ? "not-allowed" : "pointer",
+      display:"flex", alignItems:"center", justifyContent:"center", gap:8,
+      fontFamily:"inherit", transition:"all 0.18s",
+    }}>
+      <svg width="16" height="16" viewBox="0 0 24 24" style={{flexShrink:0}}>
+        <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+        <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+        <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z"/>
+        <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
+      </svg>
+      Continue with Google
+    </button>
+  );
+}
+
+function OrDivider() {
+  return (
+    <div style={{display:"flex", alignItems:"center", gap:10, margin:"10px 0"}}>
+      <div style={{flex:1, height:1, background:"rgba(255,255,255,0.07)"}}/>
+      <span style={{fontSize:"0.7rem", color:"rgba(255,255,255,0.2)"}}>or</span>
+      <div style={{flex:1, height:1, background:"rgba(255,255,255,0.07)"}}/>
+    </div>
+  );
+}
+
+// ── Main component ────────────────────────────────────────────────── //
 export default function Login() {
   const { session, loading } = useAuth();
-  const [mode, setMode]         = useState<Mode>("signin");
-  const [email, setEmail]       = useState("");
-  const [password, setPassword] = useState("");
-  const [consent, setConsent]   = useState(false);
-  const [busy, setBusy]         = useState(false);
-  const [msg, setMsg]           = useState<{kind:"err"|"ok"; text:string}|null>(null);
 
-  if (loading) return <div className="p-8 text-muted">Loading…</div>;
+  // Mode + signin step
+  const [mode, setMode]           = useState<Mode>("signin");
+  const [signinStep, setSigninStep] = useState<SigninStep>("email");
+  const [checkedFirstName, setCheckedFirstName] = useState("");
+
+  // Shared
+  const [email, setEmail]         = useState("");
+  const [busy, setBusy]           = useState(false);
+  const [msg, setMsg]             = useState<{kind:"err"|"ok"; text:string}|null>(null);
+
+  // Sign-in
+  const [password, setPassword]   = useState("");
+
+  // Sign-up
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName]   = useState("");
+  const [mobile, setMobile]       = useState("");
+  const [spwd, setSpwd]           = useState("");
+  const [cpwd, setCpwd]           = useState("");
+  const [consent, setConsent]     = useState(false);
+  const [captchaToken, setCaptchaToken] = useState<string|null>(null);
+  const turnstileRef = useRef<TurnstileInstance>(null);
+
+  if (loading) return <div style={{padding:32, color:"rgba(240,234,214,0.4)"}}>Loading…</div>;
   if (session) return <Navigate to="/" replace />;
 
-  const switchTo = (m: Mode) => { setMode(m); setMsg(null); setEmail(""); setPassword(""); setConsent(false); };
+  // ── Reset all state and switch mode ─────────────────────── //
+  const switchTo = (m: Mode, prefillEmail?: string) => {
+    setMode(m);
+    setSigninStep("email");
+    setCheckedFirstName("");
+    setMsg(null);
+    setPassword(""); setFirstName(""); setLastName("");
+    setMobile(""); setSpwd(""); setCpwd("");
+    setConsent(false); setCaptchaToken(null);
+    if (prefillEmail !== undefined) setEmail(prefillEmail);
+    else setEmail("");
+    turnstileRef.current?.reset();
+  };
 
+  // ── Google OAuth ─────────────────────────────────────────── //
   const onGoogle = async () => {
-    if (mode === "signup" && !consent) { setMsg({kind:"err",text:"Please accept the Privacy Policy."}); return; }
+    if (mode === "signup" && !consent) {
+      setMsg({kind:"err", text:"Please accept the Privacy Policy first."}); return;
+    }
     setBusy(true); setMsg(null);
     const {error} = await supabase.auth.signInWithOAuth({
       provider:"google", options:{redirectTo:`${window.location.origin}/`},
     });
-    if (error) setMsg({kind:"err",text:error.message});
+    if (error) setMsg({kind:"err", text:error.message});
     setBusy(false);
   };
 
-  const onSubmit = async (e: FormEvent) => {
+  // ── Step 1: check if email exists ────────────────────────── //
+  const onCheckEmail = async (e: FormEvent) => {
     e.preventDefault();
-    if (mode === "signup" && !consent) { setMsg({kind:"err",text:"Please accept the Privacy Policy."}); return; }
     setBusy(true); setMsg(null);
     try {
-      if (mode === "signin") {
-        const {error} = await supabase.auth.signInWithPassword({email, password});
-        if (error) throw error;
-      } else if (mode === "signup") {
-        const {error} = await supabase.auth.signUp({
-          email, password, options:{emailRedirectTo:`${window.location.origin}/`},
-        });
-        if (error) throw error;
-        setMsg({kind:"ok", text:"Check your email to confirm your account."});
+      const base = import.meta.env.VITE_API_URL ?? "/api";
+      const res  = await fetch(`${base}/account/check-email?email=${encodeURIComponent(email)}`);
+      const data = await res.json();
+
+      if (data.exists === true) {
+        setCheckedFirstName(data.first_name ?? "");
+        setSigninStep("password");
+      } else if (data.exists === false) {
+        setSigninStep("notfound");
       } else {
-        const {error} = await supabase.auth.resetPasswordForEmail(email, {
-          redirectTo:`${window.location.origin}/`,
-        });
-        if (error) throw error;
-        setMsg({kind:"ok", text:"If that email exists, a reset link is on its way."});
+        // Admin key not configured — fall through to password anyway
+        setCheckedFirstName("");
+        setSigninStep("password");
       }
-    } catch(err:any) {
-      setMsg({kind:"err", text:err?.message ?? "Something went wrong."});
-    } finally { setBusy(false); }
+    } catch {
+      setMsg({kind:"err", text:"Could not reach the server. Please try again."});
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const cardTitle = mode==="signin" ? "Sign in to your dashboard"
-                  : mode==="signup" ? "Create your account"
-                  : "Reset your password";
-  const btnLabel  = busy            ? "Working…"
-                  : mode==="signin" ? "Sign In →"
-                  : mode==="signup" ? "Create account →"
-                  : "Send reset link →";
+  // ── Step 2: sign in ──────────────────────────────────────── //
+  const onSignIn = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true); setMsg(null);
+    try {
+      const {error} = await supabase.auth.signInWithPassword({email, password});
+      if (error) throw error;
+    } catch(err:any) {
+      setMsg({kind:"err", text:err?.message ?? "Invalid credentials."});
+    } finally {
+      setBusy(false);
+    }
+  };
 
+  // ── Sign up ──────────────────────────────────────────────── //
+  const onSignUp = async (e: FormEvent) => {
+    e.preventDefault();
+    if (spwd !== cpwd) { setMsg({kind:"err", text:"Passwords don't match."}); return; }
+    if (spwd.length < 8) { setMsg({kind:"err", text:"Password must be at least 8 characters."}); return; }
+    if (!consent) { setMsg({kind:"err", text:"Please accept the Privacy Policy."}); return; }
+    if (TURNSTILE_KEY && !captchaToken) { setMsg({kind:"err", text:"Please complete the CAPTCHA."}); return; }
+    setBusy(true); setMsg(null);
+    try {
+      const opts: any = {
+        data: {first_name: firstName, last_name: lastName, phone: mobile},
+        emailRedirectTo: `${window.location.origin}/`,
+      };
+      if (TURNSTILE_KEY && captchaToken) opts.captchaToken = captchaToken;
+      const {error} = await supabase.auth.signUp({email, password: spwd, options: opts});
+      if (error) throw error;
+      setMsg({kind:"ok", text:"Account created! Check your inbox to confirm your email, then sign in."});
+    } catch(err:any) {
+      setMsg({kind:"err", text:err?.message ?? "Sign-up failed."});
+      turnstileRef.current?.reset(); setCaptchaToken(null);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // ── Password reset ───────────────────────────────────────── //
+  const onReset = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true); setMsg(null);
+    try {
+      const {error} = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo:`${window.location.origin}/`,
+      });
+      if (error) throw error;
+      setMsg({kind:"ok", text:"If that email is registered, a reset link is on its way."});
+    } catch(err:any) {
+      setMsg({kind:"err", text:err?.message ?? "Something went wrong."});
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // ── Auth card content ────────────────────────────────────── //
+  const renderCard = () => {
+
+    // RESET
+    if (mode === "reset") return (
+      <form onSubmit={onReset} style={{display:"flex", flexDirection:"column", gap:10}}>
+        <FieldLabel>Email address</FieldLabel>
+        <input className="login-input" type="email" required placeholder="you@example.com"
+          value={email} onChange={e=>setEmail(e.target.value)}/>
+        <SubmitBtn busy={busy} label="Send reset link →" loadingLabel="Sending…"/>
+        <button type="button" className="link-btn" onClick={()=>switchTo("signin")}
+          style={{alignSelf:"flex-start", marginTop:4}}>← Back to sign in</button>
+      </form>
+    );
+
+    // SIGNUP
+    if (mode === "signup") return (
+      <form onSubmit={onSignUp} style={{display:"flex", flexDirection:"column", gap:10}}>
+        {/* Name row */}
+        <div className="name-row" style={{display:"grid", gridTemplateColumns:"1fr 1fr", gap:10}}>
+          <div>
+            <FieldLabel>First name</FieldLabel>
+            <input className="login-input" type="text" required placeholder="Jane"
+              value={firstName} onChange={e=>setFirstName(e.target.value)}/>
+          </div>
+          <div>
+            <FieldLabel>Last name</FieldLabel>
+            <input className="login-input" type="text" required placeholder="Smith"
+              value={lastName} onChange={e=>setLastName(e.target.value)}/>
+          </div>
+        </div>
+
+        <FieldLabel>Email address</FieldLabel>
+        <input className="login-input" type="email" required placeholder="you@example.com"
+          value={email} onChange={e=>setEmail(e.target.value)}/>
+
+        <FieldLabel>Mobile number</FieldLabel>
+        <input className="login-input" type="tel" required placeholder="+1 555 000 0000"
+          value={mobile} onChange={e=>setMobile(e.target.value)}/>
+
+        <FieldLabel>
+          Password{" "}
+          <span style={{color:"rgba(240,234,214,0.22)", fontStyle:"italic"}}>min 8 characters</span>
+        </FieldLabel>
+        <input className="login-input" type="password" required placeholder="••••••••"
+          value={spwd} onChange={e=>setSpwd(e.target.value)}/>
+
+        <FieldLabel>Confirm password</FieldLabel>
+        <input className="login-input" type="password" required placeholder="••••••••"
+          value={cpwd} onChange={e=>setCpwd(e.target.value)}/>
+        {cpwd && spwd !== cpwd && (
+          <div style={{fontSize:"0.72rem", color:"#ff8080", marginTop:-4}}>Passwords don't match</div>
+        )}
+
+        {/* CAPTCHA */}
+        {TURNSTILE_KEY && (
+          <div style={{marginTop:4}}>
+            <Turnstile
+              ref={turnstileRef}
+              siteKey={TURNSTILE_KEY}
+              onSuccess={(token: string)=>setCaptchaToken(token)}
+              onExpire={()=>setCaptchaToken(null)}
+              options={{theme:"dark", size:"normal"}}
+            />
+          </div>
+        )}
+
+        {/* Consent */}
+        <label style={{display:"flex", alignItems:"flex-start", gap:8,
+          fontSize:"0.72rem", color:"rgba(240,234,214,0.4)", cursor:"pointer"}}>
+          <input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}
+            style={{marginTop:2, accentColor:"#d4a853", flexShrink:0}}/>
+          <span>
+            I agree to the{" "}
+            <Link to="/privacy" target="_blank" style={{color:"#d4a853"}}>Privacy Policy</Link>
+            {" "}and consent to SpendTrail processing my financial data.
+          </span>
+        </label>
+
+        <SubmitBtn busy={busy} label="Create account →" loadingLabel="Creating…"/>
+
+        <div style={{display:"flex", justifyContent:"center", marginTop:4}}>
+          <button type="button" className="link-btn" onClick={()=>switchTo("signin")}>
+            Already have an account? Sign in →
+          </button>
+        </div>
+      </form>
+    );
+
+    // SIGNIN – step: email input
+    if (signinStep === "email") return (
+      <>
+        <GoogleBtn onClick={onGoogle} busy={busy}/>
+        <OrDivider/>
+        <form onSubmit={onCheckEmail} style={{display:"flex", flexDirection:"column", gap:10}}>
+          <FieldLabel>Email address</FieldLabel>
+          <input className="login-input" type="email" required placeholder="you@example.com"
+            value={email} onChange={e=>setEmail(e.target.value)}/>
+          <SubmitBtn busy={busy} label="Continue →" loadingLabel="Checking…"/>
+        </form>
+        <div style={{display:"flex", justifyContent:"center", marginTop:14}}>
+          <button className="link-btn" onClick={()=>switchTo("signup")}>
+            New here? Create a free account →
+          </button>
+        </div>
+      </>
+    );
+
+    // SIGNIN – step: password (email found, or admin key not set)
+    if (signinStep === "password") return (
+      <>
+        {/* Welcome-back banner */}
+        <div style={{
+          display:"flex", alignItems:"center", gap:10, marginBottom:14,
+          background:"rgba(93,232,150,0.06)", border:"1px solid rgba(93,232,150,0.15)",
+          borderRadius:8, padding:"10px 14px",
+        }}>
+          <span style={{color:"#5de896", fontSize:"1.1rem", flexShrink:0}}>✓</span>
+          <span style={{fontSize:"0.82rem", color:"rgba(240,234,214,0.7)"}}>
+            {checkedFirstName
+              ? <>Welcome back, <strong style={{color:"#f0ead6"}}>{checkedFirstName}</strong>! Enter your password to continue.</>
+              : "Account found — enter your password to continue."
+            }
+          </span>
+        </div>
+
+        <GoogleBtn onClick={onGoogle} busy={busy}/>
+        <OrDivider/>
+
+        <form onSubmit={onSignIn} style={{display:"flex", flexDirection:"column", gap:10}}>
+          {/* Read-only email pill */}
+          <div style={{
+            padding:"9px 14px", borderRadius:8, fontSize:"0.83rem",
+            background:"rgba(255,255,255,0.03)", border:"1px solid rgba(212,168,83,0.1)",
+            color:"rgba(240,234,214,0.45)", display:"flex", justifyContent:"space-between",
+            alignItems:"center",
+          }}>
+            <span>{email}</span>
+            <button type="button" className="link-btn" style={{fontSize:"0.68rem"}}
+              onClick={()=>{ setSigninStep("email"); setMsg(null); setPassword(""); }}>
+              change
+            </button>
+          </div>
+
+          <FieldLabel>Password</FieldLabel>
+          <input className="login-input" type="password" required placeholder="••••••••" autoFocus
+            value={password} onChange={e=>setPassword(e.target.value)}/>
+
+          <SubmitBtn busy={busy} label="Sign In →" loadingLabel="Signing in…"/>
+        </form>
+
+        <div style={{display:"flex", justifyContent:"space-between", marginTop:12}}>
+          <button className="link-btn"
+            onClick={()=>{ setSigninStep("email"); setMsg(null); setPassword(""); }}>← Back</button>
+          <button className="link-btn" onClick={()=>switchTo("reset", email)}>Forgot password?</button>
+        </div>
+      </>
+    );
+
+    // SIGNIN – step: not found
+    return (
+      <div style={{display:"flex", flexDirection:"column", gap:14}}>
+        {/* Not-found banner */}
+        <div style={{
+          background:"rgba(212,168,83,0.06)", border:"1px solid rgba(212,168,83,0.2)",
+          borderRadius:10, padding:"16px 18px",
+        }}>
+          <div style={{fontSize:"0.86rem", fontWeight:700, color:"#d4a853", marginBottom:6}}>
+            No account found
+          </div>
+          <div style={{fontSize:"0.78rem", color:"rgba(240,234,214,0.45)", lineHeight:1.7}}>
+            We couldn't find an account for{" "}
+            <span style={{color:"rgba(240,234,214,0.78)"}}>{email}</span>.
+            <br/>Would you like to create one?
+          </div>
+        </div>
+
+        <button type="button" onClick={()=>switchTo("signup", email)} style={{
+          width:"100%", padding:"11px", borderRadius:8, border:"none",
+          background:"linear-gradient(135deg,#d4a853 0%,#a07830 100%)",
+          color:"#0a0a0a", fontWeight:700, fontSize:"0.88rem", cursor:"pointer",
+          boxShadow:"0 4px 18px rgba(212,168,83,0.28)", fontFamily:"inherit",
+        }}>
+          Create account with this email →
+        </button>
+
+        <div style={{textAlign:"center"}}>
+          <button className="link-btn"
+            onClick={()=>{ setSigninStep("email"); setMsg(null); }}>
+            ← Try a different email
+          </button>
+        </div>
+      </div>
+    );
+  };
+
+  const cardTitle =
+    mode === "reset"   ? "Reset your password" :
+    mode === "signup"  ? "Create your account" :
+    signinStep === "email"    ? "Sign in to your dashboard" :
+    signinStep === "password" ? "Enter your password" :
+                                "No account found";
+
+  // ── Render ───────────────────────────────────────────────── //
   return (
     <div style={{background:"#0a0a0a", color:"#f0ead6", fontFamily:"Inter, system-ui, sans-serif"}}>
       <style>{CSS}</style>
 
-      {/* ══════════════ HERO: two-column grid ══════════════ */}
-      <div className="login-grid" style={{
-        display:"grid", gridTemplateColumns:"52% 48%",
-        minHeight:"100vh",
-      }}>
+      {/* ══ HERO: two-column grid ══ */}
+      <div className="login-grid" style={{display:"grid", gridTemplateColumns:"52% 48%", minHeight:"100vh"}}>
 
-        {/* ── LEFT: editorial + login ── */}
+        {/* ── LEFT: form column ── */}
         <div className="login-left" style={{
-          padding:"36px 48px 40px",
-          display:"flex", flexDirection:"column",
-          borderRight:"1px solid rgba(212,168,83,0.08)",
-          background:"#0a0a0a",
+          padding:"36px 48px 40px", display:"flex", flexDirection:"column",
+          borderRight:"1px solid rgba(212,168,83,0.08)", background:"#0a0a0a",
         }}>
 
           {/* Nav */}
-          <div style={{marginBottom:40}}>
-            <Brand size="lg" />
-          </div>
+          <div style={{marginBottom:40}}><Brand size="lg"/></div>
 
           {/* Eyebrow pill */}
           <div style={{
@@ -189,29 +534,33 @@ export default function Login() {
               background:"#d4a853", boxShadow:"0 0 8px #d4a853",
               display:"inline-block", animation:"gold-pulse 2.2s infinite",
             }}/>
-            <span style={{fontSize:"0.62rem", letterSpacing:"0.18em", textTransform:"uppercase", color:"#d4a853", fontWeight:700}}>
+            <span style={{fontSize:"0.62rem", letterSpacing:"0.18em", textTransform:"uppercase",
+              color:"#d4a853", fontWeight:700}}>
               Personal Finance Intelligence
             </span>
           </div>
 
           {/* Headline */}
           <div style={{marginBottom:14}}>
-            <div style={{fontSize:"clamp(1.7rem,2.6vw,2.6rem)", fontWeight:300, color:"rgba(255,255,255,0.45)", lineHeight:1.1, letterSpacing:"-1px"}}>
+            <div style={{fontSize:"clamp(1.7rem,2.6vw,2.6rem)", fontWeight:300,
+              color:"rgba(255,255,255,0.45)", lineHeight:1.1, letterSpacing:"-1px"}}>
               Finally know where<br/>your money
             </div>
-            <div style={{fontSize:"clamp(1.7rem,2.6vw,2.6rem)", fontWeight:900, color:"#d4a853", lineHeight:1.1, letterSpacing:"-2px", fontStyle:"italic"}}>
+            <div style={{fontSize:"clamp(1.7rem,2.6vw,2.6rem)", fontWeight:900,
+              color:"#d4a853", lineHeight:1.1, letterSpacing:"-2px", fontStyle:"italic"}}>
               actually goes.
             </div>
           </div>
 
-          {/* Description */}
-          <p style={{fontSize:"0.86rem", color:"rgba(255,255,255,0.33)", lineHeight:1.75, maxWidth:380, marginBottom:24}}>
+          {/* Subtext */}
+          <p style={{fontSize:"0.86rem", color:"rgba(255,255,255,0.33)", lineHeight:1.75,
+            maxWidth:380, marginBottom:24}}>
             Upload any bank statement. SpendTrail handles categorisation,
             budgets, goals, and a full financial health picture — privately,
             with no bank connection required.
           </p>
 
-          {/* ── Login card ── */}
+          {/* ── Auth card ── */}
           <div style={{
             background:"rgba(212,168,83,0.04)", border:"1px solid rgba(212,168,83,0.13)",
             borderRadius:16, padding:24, marginBottom:24,
@@ -220,101 +569,35 @@ export default function Login() {
               {cardTitle}
             </div>
 
-            {/* Google OAuth */}
-            {mode !== "reset" && (
-              <button type="button" onClick={onGoogle} disabled={busy}
-                style={{
-                  width:"100%", padding:"10px", borderRadius:8, marginBottom:4,
-                  background:"transparent", border:"1px solid rgba(255,255,255,0.1)",
-                  color:"rgba(240,234,214,0.55)", fontSize:"0.84rem",
-                  cursor:busy?"not-allowed":"pointer",
-                  display:"flex", alignItems:"center", justifyContent:"center", gap:8,
-                  fontFamily:"inherit", transition:"all 0.18s",
-                }}
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" style={{flexShrink:0}}>
-                  <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
-                  <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
-                  <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z"/>
-                  <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
-                </svg>
-                Continue with Google
-              </button>
-            )}
-
-            {mode !== "reset" && (
-              <div style={{display:"flex", alignItems:"center", gap:10, margin:"12px 0"}}>
-                <div style={{flex:1, height:1, background:"rgba(255,255,255,0.07)"}}/>
-                <span style={{fontSize:"0.7rem", color:"rgba(255,255,255,0.2)"}}>or</span>
-                <div style={{flex:1, height:1, background:"rgba(255,255,255,0.07)"}}/>
-              </div>
-            )}
-
-            <form onSubmit={onSubmit} style={{display:"flex", flexDirection:"column", gap:10}}>
-              <input
-                className="login-input" type="email" required
-                placeholder="you@example.com"
-                value={email} onChange={e => setEmail(e.target.value)}
-              />
-              {mode !== "reset" && (
-                <input
-                  className="login-input" type="password" required
-                  placeholder="••••••••"
-                  value={password} onChange={e => setPassword(e.target.value)}
-                />
-              )}
-              {mode === "signup" && (
-                <label style={{display:"flex", alignItems:"flex-start", gap:8, fontSize:"0.72rem", color:"rgba(240,234,214,0.4)", cursor:"pointer"}}>
-                  <input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}
-                    style={{marginTop:2, accentColor:"#d4a853", flexShrink:0}}/>
-                  <span>
-                    I agree to the{" "}
-                    <Link to="/privacy" target="_blank" style={{color:"#d4a853"}}>Privacy Policy</Link>
-                    {" "}and consent to SpendTrail processing my financial data.
-                  </span>
-                </label>
-              )}
-              <button type="submit" disabled={busy} style={{
-                width:"100%", padding:"11px", borderRadius:8, border:"none",
-                background: busy ? "rgba(212,168,83,0.35)" : "linear-gradient(135deg,#d4a853 0%,#a07830 100%)",
-                color:"#0a0a0a", fontWeight:700, fontSize:"0.88rem",
-                cursor:busy?"not-allowed":"pointer",
-                boxShadow: busy ? "none" : "0 4px 18px rgba(212,168,83,0.28)",
-                fontFamily:"inherit", transition:"all 0.18s",
-              }}>
-                {btnLabel}
-              </button>
-            </form>
+            {renderCard()}
 
             {msg && (
-              <div style={{marginTop:10, fontSize:"0.82rem", color:msg.kind==="err"?"#ff8080":"#5de896"}}>
+              <div style={{marginTop:12, fontSize:"0.82rem", lineHeight:1.5,
+                color:msg.kind==="err"?"#ff8080":"#5de896",
+                background: msg.kind==="err" ? "rgba(255,128,128,0.06)" : "rgba(93,232,150,0.06)",
+                border: `1px solid ${msg.kind==="err" ? "rgba(255,128,128,0.15)" : "rgba(93,232,150,0.15)"}`,
+                borderRadius:8, padding:"10px 12px",
+              }}>
                 {msg.text}
               </div>
             )}
 
-            <div style={{display:"flex", justifyContent:"space-between", marginTop:16}}>
-              {mode === "signin" ? (
-                <>
-                  <button className="link-btn" onClick={()=>switchTo("signup")}>New here? Sign up →</button>
-                  <button className="link-btn" onClick={()=>switchTo("reset")}>Forgot password?</button>
-                </>
-              ) : (
-                <button className="link-btn" onClick={()=>switchTo("signin")}>← Back to sign in</button>
-              )}
-            </div>
-
-            <div style={{textAlign:"center", marginTop:14}}>
-              <Link to="/privacy" style={{fontSize:"0.7rem", color:"rgba(255,255,255,0.12)", textDecoration:"none"}}>
+            <div style={{textAlign:"center", marginTop:16}}>
+              <Link to="/privacy" style={{fontSize:"0.68rem",
+                color:"rgba(255,255,255,0.1)", textDecoration:"none"}}>
                 Privacy Policy
               </Link>
             </div>
           </div>
 
           {/* Ticker tape */}
-          <div style={{overflow:"hidden", paddingTop:16, borderTop:"1px solid rgba(212,168,83,0.08)", marginTop:"auto"}}>
-            <div style={{display:"flex", gap:28, whiteSpace:"nowrap", animation:"gold-ticker 26s linear infinite"}}>
+          <div style={{overflow:"hidden", paddingTop:16,
+            borderTop:"1px solid rgba(212,168,83,0.08)", marginTop:"auto"}}>
+            <div style={{display:"flex", gap:28, whiteSpace:"nowrap",
+              animation:"gold-ticker 26s linear infinite"}}>
               {[...TICKER,...TICKER].map((item,i)=>(
-                <span key={i} style={{fontSize:"0.67rem", color:"rgba(212,168,83,0.3)", letterSpacing:"0.08em"}}>
+                <span key={i} style={{fontSize:"0.67rem",
+                  color:"rgba(212,168,83,0.3)", letterSpacing:"0.08em"}}>
                   <span style={{color:"rgba(212,168,83,0.18)"}}>✦</span> {item}
                 </span>
               ))}
@@ -322,34 +605,27 @@ export default function Login() {
           </div>
         </div>
 
-        {/* ── RIGHT: Sankey + stats ── */}
+        {/* ── RIGHT: Sankey chart ── */}
         <div className="login-right" style={{
           padding:"36px 32px 40px", background:"#0c0a06",
           display:"flex", flexDirection:"column",
         }}>
-          {/* Top ambient glow */}
           <div style={{
             position:"absolute", top:0, right:0, width:320, height:320, borderRadius:"50%",
             background:"radial-gradient(circle, rgba(212,168,83,0.06) 0%, transparent 70%)",
             pointerEvents:"none", zIndex:0,
           }}/>
-
-          <div style={{fontSize:"0.6rem", letterSpacing:"0.2em", textTransform:"uppercase", color:"rgba(212,168,83,0.4)", marginBottom:16, position:"relative"}}>
+          <div style={{fontSize:"0.6rem", letterSpacing:"0.2em", textTransform:"uppercase",
+            color:"rgba(212,168,83,0.4)", marginBottom:16, position:"relative"}}>
             Your cash flow — visualized
           </div>
-
-          {/* Sankey — explicit height required for react-plotly to render */}
           <div style={{height:CHART_H, position:"relative"}}>
             <Plot
-              data={[SANKEY_TRACE]}
-              layout={SANKEY_LAYOUT}
-              useResizeHandler
-              style={{width:"100%", height:CHART_H}}
+              data={[SANKEY_TRACE]} layout={SANKEY_LAYOUT}
+              useResizeHandler style={{width:"100%", height:CHART_H}}
               config={{displayModeBar:false}}
             />
           </div>
-
-          {/* Stats strip */}
           <div style={{
             display:"flex", gap:20, flexWrap:"wrap", alignItems:"flex-end",
             paddingTop:16, marginTop:16,
@@ -357,7 +633,8 @@ export default function Login() {
           }}>
             {STATS.map(s=>(
               <div key={s.label} style={s.ml ? {marginLeft:"auto"} : {}}>
-                <div style={{fontSize:"0.57rem", color:"rgba(212,168,83,0.38)", letterSpacing:"0.12em", textTransform:"uppercase", marginBottom:3}}>
+                <div style={{fontSize:"0.57rem", color:"rgba(212,168,83,0.38)",
+                  letterSpacing:"0.12em", textTransform:"uppercase", marginBottom:3}}>
                   {s.label}
                 </div>
                 <div style={{fontSize:"1.05rem", fontWeight:700, color:s.color}}>
@@ -366,8 +643,6 @@ export default function Login() {
               </div>
             ))}
           </div>
-
-          {/* Spacer + feature teaser text */}
           <div style={{marginTop:"auto", paddingTop:32}}>
             <div style={{fontSize:"0.7rem", color:"rgba(212,168,83,0.25)", lineHeight:1.7}}>
               Salary → Housing · Food · Transport · Savings<br/>
@@ -377,7 +652,7 @@ export default function Login() {
         </div>
       </div>
 
-      {/* ══════════════ FEATURE CARDS ══════════════ */}
+      {/* ══ FEATURE CARDS ══ */}
       <div style={{background:"#0a0a0a", padding:"0 48px 52px"}}>
         <div style={{
           height:1,
@@ -389,8 +664,7 @@ export default function Login() {
             <div key={f.title} className="feature-card" style={{
               background:"rgba(212,168,83,0.025)",
               border:"1px solid rgba(212,168,83,0.08)",
-              borderRadius:14, padding:"20px 16px",
-              transition:"all 0.2s",
+              borderRadius:14, padding:"20px 16px", transition:"all 0.2s",
             }}>
               <div style={{fontSize:"1.25rem", marginBottom:10}}>{f.icon}</div>
               <div style={{fontSize:"0.81rem", fontWeight:600, color:"#f0ead6", marginBottom:6}}>{f.title}</div>
