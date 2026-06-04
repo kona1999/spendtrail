@@ -11,13 +11,15 @@ RUN npm ci --prefer-offline
 
 # Copy source and build
 COPY web/ ./
-# Inject Supabase public vars at build time (non-secret, safe to bake in)
+# Inject public vars at build time (non-secret, safe to bake in)
 ARG VITE_SUPABASE_URL
 ARG VITE_SUPABASE_ANON_KEY
 ARG VITE_API_URL=/api
+ARG VITE_TURNSTILE_SITE_KEY
 ENV VITE_SUPABASE_URL=$VITE_SUPABASE_URL \
     VITE_SUPABASE_ANON_KEY=$VITE_SUPABASE_ANON_KEY \
-    VITE_API_URL=$VITE_API_URL
+    VITE_API_URL=$VITE_API_URL \
+    VITE_TURNSTILE_SITE_KEY=$VITE_TURNSTILE_SITE_KEY
 
 RUN npm run build
 # Output: /build/web/dist
