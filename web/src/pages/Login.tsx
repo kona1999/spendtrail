@@ -250,12 +250,16 @@ export default function Login() {
   // ── Step 2: sign in ──────────────────────────────────────── //
   const onSignIn = async (e: FormEvent) => {
     e.preventDefault();
+    if (TURNSTILE_KEY && !captchaToken) { setMsg({kind:"err", text:"Please complete the CAPTCHA."}); return; }
     setBusy(true); setMsg(null);
     try {
-      const {error} = await supabase.auth.signInWithPassword({email, password});
+      const opts: any = {};
+      if (TURNSTILE_KEY && captchaToken) opts.captchaToken = captchaToken;
+      const {error} = await supabase.auth.signInWithPassword({email, password, options: opts});
       if (error) throw error;
     } catch(err:any) {
       setMsg({kind:"err", text:err?.message ?? "Invalid credentials."});
+      turnstileRef.current?.reset(); setCaptchaToken(null);
     } finally {
       setBusy(false);
     }
@@ -289,15 +293,17 @@ export default function Login() {
   // ── Password reset ───────────────────────────────────────── //
   const onReset = async (e: FormEvent) => {
     e.preventDefault();
+    if (TURNSTILE_KEY && !captchaToken) { setMsg({kind:"err", text:"Please complete the CAPTCHA."}); return; }
     setBusy(true); setMsg(null);
     try {
-      const {error} = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo:`${window.location.origin}/`,
-      });
+      const opts: any = { redirectTo:`${window.location.origin}/` };
+      if (TURNSTILE_KEY && captchaToken) opts.captchaToken = captchaToken;
+      const {error} = await supabase.auth.resetPasswordForEmail(email, opts);
       if (error) throw error;
       setMsg({kind:"ok", text:"If that email is registered, a reset link is on its way."});
     } catch(err:any) {
       setMsg({kind:"err", text:err?.message ?? "Something went wrong."});
+      turnstileRef.current?.reset(); setCaptchaToken(null);
     } finally {
       setBusy(false);
     }
@@ -312,6 +318,12 @@ export default function Login() {
         <FieldLabel>Email address</FieldLabel>
         <input className="login-input" type="email" required placeholder="you@example.com"
           value={email} onChange={e=>setEmail(e.target.value)}/>
+        {TURNSTILE_KEY && (
+          <Turnstile ref={turnstileRef} siteKey={TURNSTILE_KEY}
+            onSuccess={(token:string)=>setCaptchaToken(token)}
+            onExpire={()=>setCaptchaToken(null)}
+            options={{theme:"dark", size:"normal"}}/>
+        )}
         <SubmitBtn busy={busy} label="Send reset link →" loadingLabel="Sending…"/>
         <button type="button" className="link-btn" onClick={()=>switchTo("signin")}
           style={{alignSelf:"flex-start", marginTop:4}}>← Back to sign in</button>
@@ -450,6 +462,13 @@ export default function Login() {
           <FieldLabel>Password</FieldLabel>
           <input className="login-input" type="password" required placeholder="••••••••" autoFocus
             value={password} onChange={e=>setPassword(e.target.value)}/>
+
+          {TURNSTILE_KEY && (
+            <Turnstile ref={turnstileRef} siteKey={TURNSTILE_KEY}
+              onSuccess={(token:string)=>setCaptchaToken(token)}
+              onExpire={()=>setCaptchaToken(null)}
+              options={{theme:"dark", size:"normal"}}/>
+          )}
 
           <SubmitBtn busy={busy} label="Sign In →" loadingLabel="Signing in…"/>
         </form>
