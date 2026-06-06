@@ -6,8 +6,8 @@
    default (:root); the `.dark` class on <html> swaps in the dark palette
    (which matches the original hardcoded design). */
 :root {
-  --color-bg: 255 252 248;
-  --color-panel: 250 247 242;
+  --color-bg: 248 250 252;
+  --color-panel: 255 255 255;
   --color-border: 226 232 240;
   --color-text: 15 23 42;
   --color-muted: 100 116 139;
@@ -20,9 +20,9 @@
 }
 
 .dark {
-  --color-bg: 15 13 18;
-  --color-panel: 22 20 28;
-  --color-border: 48 54 61;
+  --color-bg: 11 13 18;
+  --color-panel: 18 21 28;
+  --color-border: 45 52 63;
   --color-text: 230 237 243;
   --color-muted: 139 148 158;
   --color-accent: 59 130 246;
@@ -43,7 +43,27 @@ body {
 .tnum { font-variant-numeric: tabular-nums; }
 
 .panel {
-  @apply bg-panel border border-border rounded-xl p-4;
+  @apply bg-panel border border-border rounded-lg p-4 shadow-sm shadow-slate-900/5;
+}
+
+.workspace-surface {
+  @apply border-y border-border bg-panel/35 px-6 py-6;
+}
+
+.metric-rail {
+  @apply flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted;
+}
+
+.metric-rail strong {
+  @apply text-text font-semibold;
+}
+
+.data-row {
+  @apply flex items-center justify-between gap-4 border-b border-border py-4 last:border-b-0;
+}
+
+.status-chip {
+  @apply inline-flex items-center gap-1.5 rounded-full border border-border bg-bg px-2.5 py-1 text-xs font-medium text-muted;
 }
 
 /* Subtle inset card (sub/account/debt/goal cards). Theme-aware so cards stay
@@ -51,10 +71,11 @@ body {
 .card-subtle {
   background: var(--surface-subtle);
   border: 1px solid var(--surface-subtle-border);
+  box-shadow: 0 1px 0 rgb(15 23 42 / 0.03);
 }
 
 .btn {
-  @apply inline-flex items-center justify-center px-4 py-2 rounded-lg text-sm font-medium transition-colors;
+  @apply inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors;
   @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg;
 }
 .btn-primary { @apply btn bg-accent text-white hover:opacity-90; }
@@ -96,16 +117,22 @@ input, select, textarea {
 
 /* ── Sidebar nav item ─────────────────────────────────────────── */
 .nav-item {
-  @apply flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium
+  @apply relative flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium
          text-muted transition-all duration-150 cursor-pointer select-none;
 }
-.nav-item:hover { @apply bg-panel text-text; }
+.nav-item:hover { @apply bg-bg text-text; }
 .nav-item.active {
   @apply bg-accent/10 text-accent;
-  box-shadow: inset 3px 0 0 rgb(var(--color-accent));
 }
-.nav-item.active svg {
-  filter: drop-shadow(0 0 5px rgb(var(--color-accent) / 0.6));
+.nav-item.active::before {
+  content: "";
+  position: absolute;
+  left: -0.25rem;
+  top: 0.55rem;
+  bottom: 0.55rem;
+  width: 3px;
+  border-radius: 999px;
+  background: rgb(var(--color-accent));
 }
 
 /* ── Stat pills (replaces inline trend badge) ─────────────────── */
@@ -129,7 +156,7 @@ input, select, textarea {
 
 /* ── Quick-action chip ────────────────────────────────────────── */
 .action-chip {
-  @apply inline-flex items-center gap-2 px-4 py-2 rounded-full border border-border
+  @apply inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-border
          text-sm font-medium text-muted bg-panel
          hover:border-accent hover:text-text hover:bg-accent/5
          transition-all duration-200 cursor-pointer;

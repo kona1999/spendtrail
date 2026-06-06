@@ -12,6 +12,8 @@ import {
   AlertTriangle,
   ArrowUpRight,
   ArrowDownRight,
+  Target,
+  Wallet,
 } from "lucide-react";
 import { useGold } from "../hooks/useGold";
 import { fmtMoney, getCurrencySymbol } from "../lib/format";
@@ -109,12 +111,13 @@ export default function MobileHome({
   const net = curr ? curr.income - curr.expense : 0;
   const prevNet = prev ? prev.income - prev.expense : undefined;
   const deficit = net < 0;
+  const savingsRate = curr && curr.income > 0 ? (net / curr.income) * 100 : null;
 
   return (
-    <div className="space-y-5 pb-4">
+    <div className="space-y-4 pb-4">
       <div>
-        <h1 className="text-2xl font-bold">Hi, {name} 👋</h1>
-        <p className="text-sm text-muted mt-0.5">Here's where your money stands.</p>
+        <div className="text-[10px] font-semibold uppercase tracking-widest text-muted">Dashboard</div>
+        <h1 className="mt-1 text-2xl font-bold">Hi, {name}</h1>
       </div>
 
       {loading ? (
@@ -151,50 +154,45 @@ export default function MobileHome({
             </button>
           </div>
 
-          {/* Net balance hero */}
-          <div className="panel">
-            <div className="flex items-center justify-between">
-              <span className="text-xs text-muted uppercase tracking-wide">Net balance</span>
-              {deficit && <AlertTriangle className="w-4 h-4 text-danger" aria-hidden />}
-            </div>
-            <div
-              className="text-4xl font-bold tnum mt-2"
-              style={{ color: deficit ? "rgb(var(--color-danger))" : "#e6a817" }}
-            >
-              {deficit ? "−" : ""}
-              {fmtMoney(Math.abs(net), sym)}
-            </div>
-            <div className="flex items-center gap-2 mt-1 text-sm text-muted">
-              <span>{deficit ? "Deficit" : "Surplus"} this month</span>
-              <TrendBadge curr={net} prev={prevNet} goodWhenUp />
-            </div>
-          </div>
-
-          {/* Income / Expenses row */}
           <div className="grid grid-cols-2 gap-3">
+            <div className="panel col-span-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-semibold uppercase tracking-widest text-muted">Net</span>
+                {deficit ? <AlertTriangle className="w-4 h-4 text-danger" aria-hidden /> : <Wallet className="w-4 h-4 text-success" aria-hidden />}
+              </div>
+              <div className={`mt-2 text-3xl font-black tnum ${deficit ? "text-danger" : "text-success"}`}>
+                {deficit ? "-" : "+"}{fmtMoney(Math.abs(net), sym)}
+              </div>
+              <div className="mt-1 flex items-center gap-2 text-sm text-muted">
+                <span>{deficit ? "Deficit" : "Surplus"}</span>
+                <TrendBadge curr={net} prev={prevNet} goodWhenUp />
+              </div>
+            </div>
             <div className="panel">
               <div className="flex items-center justify-between">
-                <span className="text-xs text-muted">Income</span>
+                <span className="text-[10px] font-semibold uppercase tracking-widest text-muted">Income</span>
                 <TrendingUp className="w-4 h-4 text-success" aria-hidden />
               </div>
-              <div className="text-xl font-bold tnum mt-1" style={{ color: "#e6a817" }}>
-                {fmtMoney(curr!.income, sym)}
-              </div>
-              <div className="mt-1">
-                <TrendBadge curr={curr!.income} prev={prev?.income} goodWhenUp />
-              </div>
+              <div className="mt-2 text-xl font-bold tnum">{fmtMoney(curr!.income, sym)}</div>
+              <div className="mt-1"><TrendBadge curr={curr!.income} prev={prev?.income} goodWhenUp /></div>
             </div>
             <div className="panel">
               <div className="flex items-center justify-between">
-                <span className="text-xs text-muted">Expenses</span>
+                <span className="text-[10px] font-semibold uppercase tracking-widest text-muted">Expenses</span>
                 <TrendingDown className="w-4 h-4 text-muted" aria-hidden />
               </div>
-              <div className="text-xl font-bold tnum mt-1">
-                {fmtMoney(curr!.expense, sym)}
+              <div className="mt-2 text-xl font-bold tnum">{fmtMoney(curr!.expense, sym)}</div>
+              <div className="mt-1"><TrendBadge curr={curr!.expense} prev={prev?.expense} goodWhenUp={false} /></div>
+            </div>
+            <div className="panel col-span-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-semibold uppercase tracking-widest text-muted">Saved</span>
+                <Target className="w-4 h-4 text-accent" aria-hidden />
               </div>
-              <div className="mt-1">
-                <TrendBadge curr={curr!.expense} prev={prev?.expense} goodWhenUp={false} />
+              <div className={`mt-2 text-xl font-bold tnum ${Number(savingsRate ?? 0) >= 0 ? "text-success" : "text-danger"}`}>
+                {savingsRate === null ? "No income recorded" : `${savingsRate.toFixed(1)}% of income`}
               </div>
+              <div className="mt-1 text-xs text-muted">{monthLabel(activeMonth)}</div>
             </div>
           </div>
         </>

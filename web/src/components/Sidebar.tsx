@@ -56,14 +56,15 @@ const SECTIONS: { heading?: string; items: NavItem[] }[] = [
 
 export default function Sidebar() {
   return (
-    <aside className="fixed top-0 left-0 h-full w-[230px] flex flex-col bg-panel border-r border-border z-30 overflow-y-auto">
+    <aside className="fixed top-0 left-0 h-full w-[248px] flex flex-col bg-panel border-r border-border z-30 overflow-y-auto">
       {/* Brand */}
-      <div className="px-4 py-4 border-b border-border shrink-0">
+      <div className="px-5 py-4 border-b border-border shrink-0">
         <Brand />
+        <div className="mt-2 text-[11px] text-muted">Personal finance command center</div>
       </div>
 
       {/* Nav */}
-      <nav className="flex-1 px-3 py-3 space-y-4">
+      <nav className="flex-1 px-4 py-4 space-y-5">
         {SECTIONS.map((section, si) => (
           <div key={si}>
             {section.heading && (

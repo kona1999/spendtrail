@@ -1,6 +1,20 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Wallet, Users, Bitcoin, Plug, RefreshCw, Trash2, ShieldCheck, type LucideIcon } from "lucide-react";
+import {
+  AlertCircle,
+  Bitcoin,
+  CheckCircle2,
+  Clock3,
+  Plus,
+  Plug,
+  RefreshCw,
+  ShieldCheck,
+  Trash2,
+  Users,
+  Wallet,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 import { ConnectionInput, ConsentDisclosure } from "../lib/api";
 import { usePlan } from "../hooks/usePlan";
 import {
@@ -49,11 +63,11 @@ const PROVIDER_META: Record<string, { label: string; Icon: LucideIcon; fields: F
   },
 };
 
-const STATUS_TINT: Record<string, string> = {
-  active: "#2ecc71",
-  paused: "#f39c12",
-  error: "#e74c3c",
-  revoked: "#8b949e",
+const STATUS_META: Record<string, { tint: string; label: string; Icon: LucideIcon }> = {
+  active: { tint: "#2ecc71", label: "Active", Icon: CheckCircle2 },
+  paused: { tint: "#f39c12", label: "Paused", Icon: Clock3 },
+  error: { tint: "#e74c3c", label: "Needs attention", Icon: AlertCircle },
+  revoked: { tint: "#8b949e", label: "Revoked", Icon: AlertCircle },
 };
 
 function relTime(iso: string | null): string {
@@ -70,6 +84,24 @@ function relTime(iso: string | null): string {
 function ApiError(e: unknown): string {
   const r = e as { response?: { data?: { error?: { message?: string } } }; message?: string };
   return r?.response?.data?.error?.message ?? r?.message ?? "Something went wrong.";
+}
+
+function SummaryTile({
+  label,
+  value,
+  tone = "default",
+}: {
+  label: string;
+  value: string | number;
+  tone?: "default" | "good" | "bad";
+}) {
+  const toneClass = tone === "good" ? "text-success" : tone === "bad" ? "text-danger" : "text-text";
+  return (
+    <div className="rounded-lg border border-border bg-bg px-4 py-3">
+      <div className="text-[10px] font-semibold uppercase tracking-widest text-muted">{label}</div>
+      <div className={`mt-1 text-2xl font-bold tnum ${toneClass}`}>{value}</div>
+    </div>
+  );
 }
 
 /** ─────────────── Add-connection form with consent ─────────────── */
@@ -110,7 +142,7 @@ function AddForm({
   }
 
   return (
-    <form onSubmit={submit} className="mt-3 space-y-4">
+    <form onSubmit={submit} className="mt-4 space-y-4 rounded-lg border border-border bg-bg p-4">
       {/* Provider picker */}
       <div className="flex flex-wrap gap-2">
         {providers.map((p) => {
@@ -127,7 +159,7 @@ function AddForm({
                 setConsent(false);
               }}
               className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-sm transition-colors ${
-                active ? "bg-accent text-white border-accent" : "border-border text-muted hover:border-accent"
+                active ? "bg-accent text-white border-accent" : "border-border bg-panel text-muted hover:border-accent"
               }`}
             >
               <m.Icon className="w-4 h-4" strokeWidth={1.75} aria-hidden />
@@ -139,7 +171,7 @@ function AddForm({
 
       {/* Consent disclosure */}
       {disclosure && (
-        <div className="rounded-xl border border-border p-4 text-sm space-y-2 card-subtle">
+        <div className="rounded-lg border border-border p-4 text-sm space-y-2 card-subtle">
           <div className="flex items-center gap-2 font-semibold">
             <ShieldCheck className="w-4 h-4 text-accent" aria-hidden /> Before you connect
           </div>
@@ -207,9 +239,11 @@ function AddForm({
 
       <div className="flex gap-2">
         <button type="submit" disabled={!consent || createMut.isPending} className="btn-primary">
-          {createMut.isPending ? "Linking…" : "Link account"}
+          <Plug className="h-4 w-4" aria-hidden />
+          {createMut.isPending ? "Linking..." : "Link account"}
         </button>
         <button type="button" onClick={onCancel} className="btn-ghost">
+          <X className="h-4 w-4" aria-hidden />
           Cancel
         </button>
       </div>
@@ -250,32 +284,48 @@ export default function ConnectionsTab() {
 
   const connections = q.data?.connections ?? [];
   const providers = q.data?.providers ?? Object.keys(PROVIDER_META);
+  const activeCount = connections.filter((c) => c.status === "active").length;
+  const errorCount = connections.filter((c) => c.status === "error").length;
+  const lastSynced = connections
+    .map((c) => c.last_synced_at)
+    .filter((v): v is string => Boolean(v))
+    .sort()
+    .at(-1) ?? null;
 
   return (
-    <div className="space-y-4">
-      <section className="panel space-y-3">
-        <div className="flex items-center gap-2 flex-wrap">
-          <div>
-            <h2 className="text-lg font-semibold flex items-center gap-2">
-              <Plug className="w-5 h-5 text-accent" strokeWidth={1.75} aria-hidden /> Connections
-            </h2>
-            <p className="text-muted text-sm">Link Splitwise and crypto accounts to auto-sync them.</p>
+    <div className="space-y-5">
+      <section className="panel space-y-4">
+        <div className="flex items-start gap-4">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-accent/10 text-accent">
+            <Plug className="h-5 w-5" strokeWidth={1.75} aria-hidden />
           </div>
-          <div className="ml-auto flex gap-2">
+          <div>
+            <div className="text-[10px] font-semibold uppercase tracking-widest text-muted">Automation</div>
+            <h2 className="mt-1 text-xl font-semibold">Connections</h2>
+            <p className="mt-1 text-sm text-muted">Linked providers sync shared expenses and balances into SpendTrail.</p>
+          </div>
+          <div className="ml-auto flex shrink-0 gap-2">
             {connections.length > 0 && (
               <button
                 onClick={() => syncAllMut.mutate()}
                 disabled={syncAllMut.isPending}
                 className="btn-ghost text-sm"
               >
-                <RefreshCw className={`w-4 h-4 mr-1 inline ${syncAllMut.isPending ? "animate-spin" : ""}`} />
-                {syncAllMut.isPending ? "Syncing…" : "Sync all"}
+                <RefreshCw className={`h-4 w-4 ${syncAllMut.isPending ? "animate-spin" : ""}`} aria-hidden />
+                {syncAllMut.isPending ? "Syncing..." : "Sync all"}
               </button>
             )}
             <button onClick={() => setAdding((v) => !v)} className="btn-primary text-sm">
-              {adding ? "✕ Cancel" : "+ Add connection"}
+              {adding ? <X className="h-4 w-4" aria-hidden /> : <Plus className="h-4 w-4" aria-hidden />}
+              {adding ? "Cancel" : "Add connection"}
             </button>
           </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <SummaryTile label="Linked" value={connections.length} />
+          <SummaryTile label="Active" value={activeCount} tone="good" />
+          <SummaryTile label="Attention" value={errorCount} tone={errorCount ? "bad" : "default"} />
         </div>
 
         {adding && (
@@ -287,8 +337,8 @@ export default function ConnectionsTab() {
         )}
 
         {syncAllMut.isSuccess && !syncAllMut.isPending && (
-          <div className="text-sm text-muted">
-            Synced — {syncAllMut.data.ok} ok, {syncAllMut.data.failed} failed.
+          <div className="rounded-lg border border-border bg-bg px-3 py-2 text-sm text-muted">
+            Synced: {syncAllMut.data.ok} ok, {syncAllMut.data.failed} failed.
           </div>
         )}
       </section>
@@ -298,54 +348,72 @@ export default function ConnectionsTab() {
       ) : q.error ? (
         <div className="panel text-danger">Failed to load connections: {ApiError(q.error)}</div>
       ) : connections.length === 0 ? (
-        <div className="panel text-muted text-center py-12">
-          No connections yet. Click <span className="text-text">+ Add connection</span> to link your first account.
+        <div className="panel text-center py-12">
+          <Plug className="mx-auto h-8 w-8 text-accent" strokeWidth={1.75} aria-hidden />
+          <div className="mt-3 font-semibold">No linked providers</div>
+          <div className="mt-1 text-sm text-muted">Add a connection to start syncing external balances and shared spend.</div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-semibold">Linked accounts</h3>
+            <div className="text-xs text-muted">Last sync: {relTime(lastSynced)}</div>
+          </div>
           {connections.map((c) => {
             const meta = PROVIDER_META[c.provider];
             const Icon = meta?.Icon ?? Plug;
-            const tint = STATUS_TINT[c.status] ?? "#8b949e";
+            const status = STATUS_META[c.status] ?? STATUS_META.revoked;
+            const StatusIcon = status.Icon;
+            const tint = status.tint;
             const syncingThis = syncMut.isPending && syncMut.variables === c.id;
             const deletingThis = deleteMut.isPending && deleteMut.variables === c.id;
             const unlinkError = deleteMut.isError && deleteMut.variables === c.id
               ? ApiError(deleteMut.error)
               : null;
             return (
-              <div key={c.id} className="card-subtle rounded-xl p-4" style={{ borderLeft: `3px solid ${tint}` }}>
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <Icon className="w-5 h-5 shrink-0 text-accent" strokeWidth={1.75} aria-hidden />
-                    <div className="min-w-0">
+              <div key={c.id} className="rounded-lg border border-border bg-panel p-4 shadow-sm shadow-slate-900/5">
+                <div className="grid grid-cols-[1fr_auto] gap-4">
+                  <div className="flex min-w-0 items-start gap-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-accent/10 text-accent">
+                      <Icon className="h-5 w-5" strokeWidth={1.75} aria-hidden />
+                    </div>
+                    <div className="min-w-0 space-y-1">
                       <div className="font-semibold truncate">{c.display_name || meta?.label || c.provider}</div>
-                      <div className="text-xs text-muted">{meta?.label ?? c.provider}</div>
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+                        <span>{meta?.label ?? c.provider}</span>
+                        <span className="h-1 w-1 rounded-full bg-muted/50" aria-hidden />
+                        <span>Last synced {relTime(c.last_synced_at)}</span>
+                      </div>
                     </div>
                   </div>
                   <span
-                    className="px-2 py-0.5 rounded-full text-xs font-semibold shrink-0"
+                    className="inline-flex h-fit shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold"
                     style={{ background: `${tint}22`, color: tint, border: `1px solid ${tint}55` }}
                   >
-                    {c.status.toUpperCase()}
+                    <StatusIcon className="h-3.5 w-3.5" aria-hidden />
+                    {status.label}
                   </span>
                 </div>
 
-                <div className="mt-3 text-xs text-muted">Last synced: {relTime(c.last_synced_at)}</div>
                 {c.last_error && (
-                  <div className="mt-1 text-xs text-danger line-clamp-2">⚠ {c.last_error}</div>
+                  <div className="mt-3 rounded-lg border border-danger/25 bg-danger/10 px-3 py-2 text-sm text-danger">
+                    {c.last_error}
+                  </div>
                 )}
                 {unlinkError && (
-                  <div className="mt-1 text-xs text-danger line-clamp-2">Unlink failed: {unlinkError}</div>
+                  <div className="mt-3 rounded-lg border border-danger/25 bg-danger/10 px-3 py-2 text-sm text-danger">
+                    Unlink failed: {unlinkError}
+                  </div>
                 )}
 
                 <div className="mt-3 flex gap-2">
                   <button
                     onClick={() => syncMut.mutate(c.id)}
                     disabled={syncingThis}
-                    className="btn-ghost text-xs"
+                    className={c.status === "error" ? "btn-primary text-xs" : "btn-ghost text-xs"}
                   >
-                    <RefreshCw className={`w-3.5 h-3.5 mr-1 inline ${syncingThis ? "animate-spin" : ""}`} />
-                    {syncingThis ? "Syncing…" : "Sync now"}
+                    <RefreshCw className={`h-3.5 w-3.5 ${syncingThis ? "animate-spin" : ""}`} aria-hidden />
+                    {syncingThis ? "Syncing..." : c.status === "error" ? "Try sync" : "Sync now"}
                   </button>
                   <button
                     onClick={() => {
@@ -357,7 +425,7 @@ export default function ConnectionsTab() {
                     disabled={deletingThis}
                     className="btn-ghost text-xs text-danger"
                   >
-                    <Trash2 className="w-3.5 h-3.5 mr-1 inline" />
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden />
                     {deletingThis ? "Unlinking..." : "Unlink"}
                   </button>
                 </div>

@@ -7,7 +7,7 @@ import {
   TrendingUp, TrendingDown, ArrowUpRight, ArrowDownRight,
   AlertTriangle, Wallet, ArrowRight, PencilLine, BarChart3,
   Target, Landmark, Waves, Scale, Repeat, HeartPulse, ShieldCheck,
-  FileText,
+  FileText, CalendarDays,
 } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import { useGold } from "../hooks/useGold";
@@ -289,35 +289,26 @@ export default function DashboardHome() {
   const [quickChips] = useState(() => topQuick());
 
   return (
-    <div className="relative min-h-full">
-      {/* Background ambient orbs */}
-      <div aria-hidden className="pointer-events-none fixed inset-0 overflow-hidden -z-10">
-        <div className="absolute -top-32 -left-32 w-[700px] h-[700px] rounded-full opacity-[0.06]"
-          style={{ background: "radial-gradient(circle, #e6a817 0%, transparent 65%)" }} />
-        <div className="absolute bottom-0 right-[-100px] w-[500px] h-[500px] rounded-full opacity-[0.04]"
-          style={{ background: "radial-gradient(circle, #3b82f6 0%, transparent 65%)" }} />
-        <div className="absolute top-1/3 left-1/2 w-[300px] h-[300px] rounded-full opacity-[0.03]"
-          style={{ background: "radial-gradient(circle, #8b5cf6 0%, transparent 65%)" }} />
-      </div>
-
-      <div className="relative px-6 py-6 space-y-6 max-w-7xl mx-auto">
+    <div className="min-h-full bg-bg">
+      <div className="px-6 py-6 space-y-6 max-w-7xl mx-auto">
 
         {/* ── Greeting row ── */}
-        <div className="animate-fade-up flex items-center justify-between">
+        <div className="animate-fade-up flex items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold">Welcome back, {greetingName(user)} 👋</h1>
-            <p className="text-sm text-muted mt-0.5">{todayLabel()}</p>
+            <div className="text-[10px] font-semibold uppercase tracking-widest text-muted">{todayLabel()}</div>
+            <h1 className="mt-1 text-2xl font-bold">Welcome back, {greetingName(user)}</h1>
           </div>
 
           {months.length > 0 && (
-            <div className="flex items-center gap-1 bg-panel border border-border rounded-xl px-3 py-2">
+            <div className="flex items-center gap-1 bg-panel border border-border rounded-lg px-2 py-1.5 shadow-sm shadow-slate-900/5">
               <button onClick={() => idx > 0 && setSelMonth(months[idx - 1])}
                 disabled={idx <= 0}
                 className="p-1 rounded disabled:opacity-30 hover:bg-border transition-colors"
                 aria-label="Previous month">
                 <ChevronLeft className="w-4 h-4" aria-hidden />
               </button>
-              <span className="text-sm font-semibold w-36 text-center tabular-nums">
+              <span className="inline-flex w-40 items-center justify-center gap-2 text-sm font-semibold tabular-nums">
+                <CalendarDays className="h-4 w-4 text-muted" aria-hidden />
                 {activeMonth ? monthLabel(activeMonth) : "—"}
               </span>
               <button onClick={() => idx < months.length - 1 && setSelMonth(months[idx + 1])}
@@ -345,104 +336,47 @@ export default function DashboardHome() {
           </button>
         )}
 
-        {/* ── Hero row: Net balance + Health score ── */}
+        {/* ── KPI strip ── */}
         {!noData && (
-          <div className="animate-fade-up delay-75 grid grid-cols-1 lg:grid-cols-3 gap-4">
-
-            {/* Net balance card */}
-            <div className={`lg:col-span-2 relative overflow-hidden border border-border rounded-2xl p-6 ${deficit ? "hero-deficit" : "hero-surplus"}`}>
-              {/* Sparkline top-right */}
-              <div className="absolute top-4 right-5 opacity-70">
-                <MiniSparkline nets={sparklineNets} />
+          <div className="animate-fade-up delay-75 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+            <div className="panel">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-semibold uppercase tracking-widest text-muted">Net</span>
+                {deficit ? <AlertTriangle className="w-4 h-4 text-danger" aria-hidden /> : <Wallet className="w-4 h-4 text-success" aria-hidden />}
               </div>
-
-              <div className="relative">
-                <div className="flex items-center gap-2 mb-1">
-                  <span className="text-xs font-semibold uppercase tracking-widest text-muted">Net Balance</span>
-                  {deficit && <AlertTriangle className="w-3.5 h-3.5 text-danger" aria-hidden />}
-                </div>
-
-                {loading ? (
-                  <div className="h-16 flex items-center">
-                    <div className="h-6 w-56 bg-border rounded animate-pulse" />
-                  </div>
-                ) : (
-                  <>
-                    <div key={activeMonth} className="text-6xl font-black tnum leading-none mt-2 animate-num"
-                      style={{ color: deficit ? "rgb(var(--color-danger))" : "#e6a817" }}>
-                      {deficit ? "−" : ""}{fmtMoney(Math.abs(animatedNet), sym)}
-                    </div>
-                    <div className="flex items-center flex-wrap gap-2 mt-3">
-                      <span className="text-sm text-muted">{deficit ? "Deficit" : "Surplus"} this month</span>
-                      <StatPill curr={net} prev={prev ? prev.income - prev.expense : undefined} goodWhenUp />
-                      {savingsRate !== null && (
-                        <span className={`stat-pill ${savingsRate >= 0 ? "stat-pill-good" : "stat-pill-bad"}`}>
-                          {savingsRate >= 0 ? "+" : ""}{savingsRate.toFixed(1)}% saved
-                        </span>
-                      )}
-                    </div>
-                  </>
-                )}
-
-                {/* Income / Expense pills */}
-                {!loading && curr && (
-                  <div className="flex flex-wrap gap-3 mt-5">
-                    <div className="glass rounded-xl px-4 py-3 flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-lg bg-success/15 flex items-center justify-center shrink-0">
-                        <TrendingUp className="w-4 h-4 text-success" aria-hidden />
-                      </div>
-                      <div>
-                        <p className="text-[10px] text-muted uppercase tracking-widest font-semibold">Income</p>
-                        <p className="text-lg font-bold tnum" style={{ color: "#e6a817" }}>
-                          {fmtMoney(animatedIncome, sym)}
-                        </p>
-                      </div>
-                      <StatPill curr={curr.income} prev={prev?.income} goodWhenUp />
-                    </div>
-                    <div className="glass rounded-xl px-4 py-3 flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-lg bg-muted/10 flex items-center justify-center shrink-0">
-                        <TrendingDown className="w-4 h-4 text-muted" aria-hidden />
-                      </div>
-                      <div>
-                        <p className="text-[10px] text-muted uppercase tracking-widest font-semibold">Expenses</p>
-                        <p className="text-lg font-bold tnum">{fmtMoney(animatedExpense, sym)}</p>
-                      </div>
-                      <StatPill curr={curr.expense} prev={prev?.expense} goodWhenUp={false} />
-                    </div>
-                  </div>
-                )}
-
-                {!loading && curr && curr.income === 0 && (
-                  <button onClick={() => navigate("/dashboard/manual")}
-                    className="mt-3 flex items-center gap-2 text-xs text-muted hover:text-accent transition-colors">
-                    <Wallet className="w-3.5 h-3.5" aria-hidden />
-                    No income recorded — add salary or other income
-                    <ArrowRight className="w-3 h-3" aria-hidden />
-                  </button>
-                )}
+              <div className={`mt-3 text-2xl font-black tnum ${deficit ? "text-danger" : "text-success"}`}>
+                {deficit ? "-" : "+"}{fmtMoney(Math.abs(animatedNet), sym)}
+              </div>
+              <div className="mt-2 flex items-center gap-2 text-xs text-muted">
+                <span>{deficit ? "Deficit" : "Surplus"}</span>
+                <StatPill curr={net} prev={prev ? prev.income - prev.expense : undefined} goodWhenUp />
               </div>
             </div>
-
-            {/* Health score */}
-            <div className="panel flex flex-col items-center justify-center gap-2 min-h-[180px]">
-              <span className="text-xs font-semibold uppercase tracking-widest text-muted mb-1">Financial Health</span>
-              {health.isLoading ? (
-                <div className="w-32 h-32 rounded-full border-8 border-border animate-pulse" />
-              ) : health.data ? (
-                <div className="relative flex items-center justify-center">
-                  <HealthRing score={health.data.score} grade={health.data.grade} />
-                </div>
-              ) : (
-                <div className="text-center text-sm text-muted px-4">
-                  <p>Upload statements to see your health score.</p>
-                </div>
-              )}
-              {health.data && (
-                <button onClick={() => navigate("/dashboard/health")}
-                  className="text-xs text-muted hover:text-accent transition-colors mt-1">
-                  View details →
-                </button>
-              )}
+            <div className="panel">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-semibold uppercase tracking-widest text-muted">Income</span>
+                <TrendingUp className="w-4 h-4 text-success" aria-hidden />
+              </div>
+              <div className="mt-3 text-2xl font-black tnum text-text">{fmtMoney(animatedIncome, sym)}</div>
+              <div className="mt-2"><StatPill curr={curr?.income ?? 0} prev={prev?.income} goodWhenUp /></div>
+            </div>
+            <div className="panel">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-semibold uppercase tracking-widest text-muted">Expenses</span>
+                <TrendingDown className="w-4 h-4 text-muted" aria-hidden />
+              </div>
+              <div className="mt-3 text-2xl font-black tnum text-text">{fmtMoney(animatedExpense, sym)}</div>
+              <div className="mt-2"><StatPill curr={curr?.expense ?? 0} prev={prev?.expense} goodWhenUp={false} /></div>
+            </div>
+            <div className="panel">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-semibold uppercase tracking-widest text-muted">Saved</span>
+                <Target className="w-4 h-4 text-accent" aria-hidden />
+              </div>
+              <div className={`mt-3 text-2xl font-black tnum ${Number(savingsRate ?? 0) >= 0 ? "text-success" : "text-danger"}`}>
+                {savingsRate === null ? "—" : `${savingsRate.toFixed(1)}%`}
+              </div>
+              <div className="mt-2 text-xs text-muted">of income this month</div>
             </div>
           </div>
         )}
@@ -462,8 +396,77 @@ export default function DashboardHome() {
           </div>
         </div>
 
+        {/* ── Dashboard grid ── */}
+        {!noData && (
+          <div className="animate-fade-up delay-225 grid grid-cols-1 xl:grid-cols-12 gap-4">
+            <div className="panel xl:col-span-8">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <div className="text-[10px] font-semibold uppercase tracking-widest text-muted">Money snapshot</div>
+                  <h2 className="mt-1 text-lg font-semibold">{activeMonth ? monthLabel(activeMonth) : "Current month"}</h2>
+                </div>
+                <MiniSparkline nets={sparklineNets} />
+              </div>
+
+              <div className="mt-5 grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div className="rounded-lg border border-border bg-bg p-4">
+                  <div className="text-xs text-muted">Opening signal</div>
+                  <div className="mt-2 text-sm font-semibold">{deficit ? "Spending is ahead of income" : "Income is ahead of spend"}</div>
+                </div>
+                <div className="rounded-lg border border-border bg-bg p-4">
+                  <div className="text-xs text-muted">Monthly cash flow</div>
+                  <div className={`mt-2 text-sm font-semibold ${deficit ? "text-danger" : "text-success"}`}>
+                    {deficit ? "Tight" : "Healthy"}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-border bg-bg p-4">
+                  <div className="text-xs text-muted">Data window</div>
+                  <div className="mt-2 text-sm font-semibold">{months.length} months tracked</div>
+                </div>
+              </div>
+
+              {!loading && curr && curr.income === 0 && (
+                <button onClick={() => navigate("/dashboard/manual")}
+                  className="mt-4 flex items-center gap-2 text-xs text-muted hover:text-accent transition-colors">
+                  <Wallet className="w-3.5 h-3.5" aria-hidden />
+                  No income recorded — add salary or other income
+                  <ArrowRight className="w-3 h-3" aria-hidden />
+                </button>
+              )}
+            </div>
+
+            <div className="panel xl:col-span-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="text-[10px] font-semibold uppercase tracking-widest text-muted">Financial health</div>
+                  <h2 className="mt-1 text-lg font-semibold">Scorecard</h2>
+                </div>
+                {health.data && (
+                  <button onClick={() => navigate("/dashboard/health")}
+                    className="text-xs text-muted hover:text-accent transition-colors">
+                    Details →
+                  </button>
+                )}
+              </div>
+              <div className="mt-4 flex items-center justify-center">
+                {health.isLoading ? (
+                  <div className="w-32 h-32 rounded-full border-8 border-border animate-pulse" />
+                ) : health.data ? (
+                  <div className="relative flex items-center justify-center">
+                    <HealthRing score={health.data.score} grade={health.data.grade} />
+                  </div>
+                ) : (
+                  <div className="text-center text-sm text-muted px-4">
+                    <p>Upload statements to see your health score.</p>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* ── Lower grid: recent tx + top categories ── */}
-        <div className="animate-fade-up delay-225 grid grid-cols-1 lg:grid-cols-5 gap-4 pb-6">
+        <div className="animate-fade-up delay-300 grid grid-cols-1 lg:grid-cols-5 gap-4 pb-6">
 
           {/* Recent transactions */}
           <div className="lg:col-span-3 panel space-y-3">

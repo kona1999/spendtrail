@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import KpiCard from "../components/KpiCard";
+import { Cloud, FileText, Trash2, UploadCloud } from "lucide-react";
 import { IngestResult, UploadEntry } from "../lib/api";
 import { useDeleteUpload, useIngestPdf, useUploads } from "../hooks/useUploads";
 
@@ -80,15 +80,35 @@ export default function UploadTab() {
   }
 
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
-        <KpiCard label="Statements" value={String(totals.statements)} />
-        <KpiCard label="Transactions" value={totals.tx.toLocaleString()} />
-        <KpiCard label="Banks" value={String(totals.banks)} />
-      </div>
+    <div className="-mx-6 -my-6">
+      <section className="px-6 py-5 border-b border-border">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <div className="text-[10px] font-semibold uppercase tracking-widest text-muted">Import pipeline</div>
+            <h2 className="mt-1 text-xl font-semibold">Upload a bank statement</h2>
+            <div className="metric-rail mt-2">
+              <span><strong>{totals.statements}</strong> statements</span>
+              <span aria-hidden>·</span>
+              <span><strong>{totals.tx.toLocaleString()}</strong> transactions</span>
+              <span aria-hidden>·</span>
+              <span><strong>{totals.banks}</strong> banks</span>
+              <span aria-hidden>·</span>
+              <span className="status-chip"><Cloud className="h-3.5 w-3.5" aria-hidden /> synced</span>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => inputRef.current?.click()}
+            disabled={ingest.isPending}
+            className="btn-primary"
+          >
+            <UploadCloud className="h-4 w-4" aria-hidden />
+            {ingest.isPending ? "Processing..." : "Select PDF"}
+          </button>
+        </div>
+      </section>
 
-      <section className="panel space-y-3">
-        <div className="font-medium">Upload a bank statement</div>
+      <section className="workspace-surface">
         <div
           role="button"
           tabIndex={0}
@@ -102,30 +122,32 @@ export default function UploadTab() {
           }}
           onDragLeave={() => setDragging(false)}
           onDrop={onDrop}
-          className={`rounded-xl border-2 border-dashed p-10 text-center cursor-pointer transition-colors ${
+          className={`min-h-[260px] rounded-lg border border-dashed px-8 py-12 text-center cursor-pointer transition-colors ${
             dragging
               ? "border-accent bg-accent/10"
-              : "border-border hover:border-accent"
+              : "border-border bg-bg/60 hover:border-accent"
           }`}
         >
-          <div className="text-3xl mb-2">📄</div>
-          <div className="text-sm">
+          <FileText className="mx-auto mb-4 h-10 w-10 text-muted" strokeWidth={1.5} aria-hidden />
+          <div className="text-lg font-semibold">
             {ingest.isPending ? (
-              <span className="text-muted">Processing…</span>
+              <span>Processing statement...</span>
             ) : (
-              <span className="text-muted">Drop a PDF here or</span>
+              <span>Drop a PDF here</span>
             )}
           </div>
+          <div className="mt-1 text-sm text-muted">or use the upload action above</div>
           {!ingest.isPending && (
             <label
               htmlFor="pdf-upload"
-              className="btn-primary mt-2 inline-block cursor-pointer"
+              className="btn-ghost mt-5 cursor-pointer"
               onClick={(e) => e.stopPropagation()}
             >
+              <UploadCloud className="h-4 w-4" aria-hidden />
               Select PDF
             </label>
           )}
-          <div className="text-xs text-muted mt-2">
+          <div className="text-xs text-muted mt-5">
             Amex · BofA · Chase · Discover · Citi · Zolve · HDFC · ICICI · SBI
           </div>
           <input
@@ -140,7 +162,7 @@ export default function UploadTab() {
 
         {pendingDup && (
           <div
-            className="rounded-lg p-3 text-sm"
+            className="mt-4 rounded-lg p-3 text-sm"
             style={{
               background: "rgba(243,156,18,0.10)",
               border: "1px solid rgba(243,156,18,0.40)",
@@ -173,7 +195,7 @@ export default function UploadTab() {
 
         {lastResult && !lastResult.duplicate && (
           <div
-            className="rounded-lg p-3 text-sm"
+            className="mt-4 rounded-lg p-3 text-sm"
             style={{
               background: "rgba(46,204,113,0.10)",
               border: "1px solid rgba(46,204,113,0.40)",
@@ -188,32 +210,41 @@ export default function UploadTab() {
         )}
 
         {ingest.isError && (
-          <div className="text-danger text-sm">
+          <div className="mt-4 text-danger text-sm">
             Upload failed: {(ingest.error as Error).message}
           </div>
         )}
       </section>
 
-      <section className="panel space-y-3">
-        <div className="font-medium">Imported statements</div>
+      <section className="px-6 py-5">
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <h3 className="font-semibold">Imported statements</h3>
+            <p className="mt-1 text-sm text-muted">Processed files stay listed here for audit and cleanup.</p>
+          </div>
+        </div>
         {q.isLoading ? (
-          <div className="text-muted">Loading…</div>
+          <div className="text-muted mt-4">Loading...</div>
         ) : q.error ? (
-          <div className="text-danger">
+          <div className="text-danger mt-4">
             Failed to load: {(q.error as Error).message}
           </div>
         ) : uploads.length === 0 ? (
-          <div className="text-muted text-center py-8">
+          <div className="text-muted text-center py-10">
             No statements yet. Upload a PDF above to get started.
           </div>
         ) : (
-          <div className="divide-y divide-border">
+          <div className="mt-4 border-t border-border">
             {uploads.map((u: UploadEntry) => (
               <div
                 key={u.id}
-                className="flex items-center justify-between gap-3 py-3"
+                className="data-row"
               >
-                <div className="min-w-0">
+                <div className="min-w-0 flex items-center gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-accent/10 text-accent">
+                    <FileText className="h-5 w-5" strokeWidth={1.75} aria-hidden />
+                  </div>
+                  <div className="min-w-0">
                   <div className="font-medium truncate">
                     {bankLabel(u.bank)}{" "}
                     <span className="text-muted font-normal">
@@ -223,7 +254,8 @@ export default function UploadTab() {
                   <div className="text-xs text-muted">
                     {u.transaction_count} transactions · added{" "}
                     {fmtUploadedAt(u.uploaded_at)}
-                    {u.use_azure ? " · ☁️ synced" : ""}
+                    {u.use_azure ? " · synced" : ""}
+                  </div>
                   </div>
                 </div>
                 <button
@@ -239,8 +271,9 @@ export default function UploadTab() {
                   disabled={del.isPending && del.variables === u.id}
                   className="btn-ghost text-xs text-danger whitespace-nowrap"
                 >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden />
                   {del.isPending && del.variables === u.id
-                    ? "Deleting…"
+                    ? "Deleting..."
                     : "Delete"}
                 </button>
               </div>
