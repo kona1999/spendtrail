@@ -31,3 +31,4 @@ reportlab>=4.0
 anthropic>=0.40
 voyageai>=0.3
 ccxt>=4.3
+stripe>=10.0
