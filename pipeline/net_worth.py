@@ -23,7 +23,7 @@ that's user-driven duplication, not a bug here.
 from typing import Any
 
 from database.connection import get_conn
-from database.repos import account_repo, card_repo, debt_repo
+from database.repos import account_repo, balance_repo, card_repo, debt_repo
 
 
 # account_type → human label + bucket. Anything not listed is treated as
@@ -68,6 +68,7 @@ def compute_net_worth(user_id: str) -> dict[str, Any]:
         accts = account_repo.list_accounts(conn, user_id)
         cards = card_repo.get_card_accounts(conn, user_id)
         debts = debt_repo.list_debts(conn, user_id)
+        conn_balances = balance_repo.list_balances(conn, user_id)
 
     # ── 1. Manually entered accounts ─────────────────────────────────── #
     for a in accts:
@@ -101,6 +102,17 @@ def compute_net_worth(user_id: str) -> dict[str, Any]:
             continue
         dtype = (d.get("debt_type") or "personal").replace("_", " ").title()
         liabilities.append(_entry(d["name"], dtype, bal, "debt"))
+
+    # ── 4. Balance-shaped connectors (crypto wallets/exchanges) ───────── #
+    for b in conn_balances:
+        amt = float(b.get("amount", 0) or 0)
+        if amt == 0:
+            continue
+        src = b.get("provider") or "connection"
+        if b.get("kind") == "liability":
+            liabilities.append(_entry(b["label"], "Connector", amt, src))
+        else:
+            assets.append(_entry(b["label"], "Crypto/Connector", amt, src))
 
     # Sort each bucket by amount desc so the largest contributors lead.
     assets.sort(key=lambda x: -x["amount"])

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useGold } from "../hooks/useGold";
 import { useAuth } from "../contexts/AuthContext";
 import { useIsMobile } from "../hooks/useIsMobile";
@@ -72,6 +72,19 @@ export default function Dashboard() {
   const { user, signOut } = useAuth();
   const [active, setActive] = useState("home");
   const [selectedMonths, setSelectedMonths] = useState<string[]>([]);
+  const [checkoutSuccess, setCheckoutSuccess] = useState(() => {
+    const p = new URLSearchParams(window.location.search);
+    return p.get("checkout") === "success";
+  });
+
+  useEffect(() => {
+    if (checkoutSuccess) {
+      // Remove the query param without a reload so refresh doesn't re-show the banner.
+      const url = new URL(window.location.href);
+      url.searchParams.delete("checkout");
+      window.history.replaceState({}, "", url.toString());
+    }
+  }, [checkoutSuccess]);
   // Lifting the currency symbol into Dashboard state means changing it
   // re-renders the whole tab tree, so every fmtMoney() call (which reads the
   // freshly-persisted localStorage value) picks up the new symbol.
@@ -112,6 +125,20 @@ export default function Dashboard() {
           </button>
         </div>
       </header>
+
+      {checkoutSuccess && (
+        <div className="bg-green-500/10 border-b border-green-500/20 px-6 py-2.5 flex items-center justify-between text-sm">
+          <span className="text-green-400 font-medium">
+            You're now on Pro — enjoy unlimited uploads, full AI, and exports!
+          </span>
+          <button
+            onClick={() => setCheckoutSuccess(false)}
+            className="text-muted hover:text-text ml-4 text-xs"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       <main className="flex-1 p-4 sm:p-6 space-y-4">
         {active !== "home" && (() => {

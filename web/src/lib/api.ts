@@ -575,6 +575,7 @@ export type PlanInfo = {
     uploads_per_month: number;
     ai_monthly_tokens: number;
     exports: boolean;
+    connectors: boolean;
     ai: boolean;
     unlimited_uploads: boolean;
   };
@@ -598,4 +599,155 @@ export async function fetchPlan(): Promise<PlanInfo> {
 export async function fetchPlans(): Promise<PlanCatalogEntry[]> {
   const { data } = await api.get<{ plans: PlanCatalogEntry[] }>("/plans");
   return data.plans;
+}
+
+// ── External connectors (ADR 0002, Sprint 5) ──────────────────────────────
+
+export type ConnectorProvider = "crypto_wallet" | "splitwise" | "crypto_exchange";
+
+export type Connection = {
+  id: string;
+  provider: string;
+  display_name: string;
+  status: "active" | "paused" | "error" | "revoked";
+  has_credentials: boolean;
+  sync_cursor: string | null;
+  last_synced_at: string | null;
+  last_error: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ConnectionList = {
+  connections: Connection[];
+  providers: string[];
+};
+
+export type ConnectionInput = {
+  provider: string;
+  display_name?: string | null;
+  credentials?: Record<string, string> | null;
+  consent: boolean;
+};
+
+export type ConsentDisclosure = {
+  provider: string;
+  title: string;
+  accesses: string[];
+  stores: string[];
+  stores_secret: boolean;
+  read_only: boolean;
+  note: string;
+};
+
+export type SyncSummary = {
+  results: Array<Record<string, unknown>>;
+  ok: number;
+  failed: number;
+};
+
+export async function fetchConnections(): Promise<ConnectionList> {
+  const { data } = await api.get<ConnectionList>("/connections");
+  return data;
+}
+
+export async function fetchConnectorConsent(): Promise<ConsentDisclosure[]> {
+  const { data } = await api.get<ConsentDisclosure[]>("/connections/consent");
+  return data;
+}
+
+export async function createConnection(input: ConnectionInput): Promise<Connection> {
+  const { data } = await api.post<Connection>("/connections", input);
+  return data;
+}
+
+export async function deleteConnection(id: string): Promise<void> {
+  await api.delete(`/connections/${id}`);
+}
+
+export async function syncConnection(id: string): Promise<Record<string, unknown>> {
+  const { data } = await api.post<Record<string, unknown>>(`/connections/${id}/sync`);
+  return data;
+}
+
+export async function syncAllConnections(): Promise<SyncSummary> {
+  const { data } = await api.post<SyncSummary>("/connections/sync");
+  return data;
+}
+
+// ── Stripe billing (T038) ─────────────────────────────────────────────────
+
+export type PriceType = "monthly" | "yearly";
+
+export async function createCheckoutSession(priceType: PriceType): Promise<string> {
+  const { data } = await api.post<{ url: string }>("/billing/checkout", {
+    price_type: priceType,
+  });
+  return data.url;
+}
+
+export async function createPortalSession(): Promise<string> {
+  const { data } = await api.post<{ url: string }>("/billing/portal");
+  return data.url;
+}
+
+// ── Tax deductible tagging (T021) ─────────────────────────────────────────
+
+export type TaxCategory = {
+  id: string;
+  label: string;
+};
+
+export type TaxTransaction = {
+  id: string;
+  date: string;
+  description: string;
+  amount: number;
+  category: string | null;
+  tax_category: string | null;
+};
+
+export type TaxBreakdownRow = {
+  tax_category: string;
+  label: string;
+  count: number;
+  total: number;
+};
+
+export type TaxReport = {
+  year: number;
+  grand_total: number;
+  breakdown: TaxBreakdownRow[];
+};
+
+export async function fetchTaxCategories(): Promise<TaxCategory[]> {
+  const { data } = await api.get<{ categories: TaxCategory[] }>("/tax/categories");
+  return data.categories;
+}
+
+export async function fetchTaxReport(year: number): Promise<TaxReport> {
+  const { data } = await api.get<TaxReport>("/tax/report", { params: { year } });
+  return data;
+}
+
+export async function fetchTaxTransactions(year?: number): Promise<TaxTransaction[]> {
+  const { data } = await api.get<{ transactions: TaxTransaction[] }>("/tax/transactions", {
+    params: year ? { year } : {},
+  });
+  return data.transactions;
+}
+
+export async function setTaxTag(
+  transactionId: string,
+  taxDeductible: boolean,
+  taxCategory: string | null,
+): Promise<void> {
+  await api.patch(`/tax/transactions/${transactionId}`, {
+    tax_deductible: taxDeductible,
+    tax_category: taxCategory,
+  });
+}
+
+export function taxReportExportUrl(year: number): string {
+  return `/tax/report/export?year=${year}`;
 }

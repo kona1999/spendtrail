@@ -23,6 +23,7 @@ import HomeTab from "./tabs/HomeTab";
 import TransactionsTab from "./tabs/TransactionsTab";
 import PrivacyDataTab from "./tabs/PrivacyDataTab";
 import TaxTab from "./tabs/TaxTab";
+import ConnectionsTab from "./tabs/ConnectionsTab";
 
 // Thin wrappers that pull month filter from layout context and add padding
 function PageWrap({ children }: { children: React.ReactNode }) {
@@ -75,6 +76,7 @@ export default function App() {
         <Route path="/dashboard/money"        element={<AccountsPage />} />
         <Route path="/dashboard/privacy-data" element={<PageWrap><PrivacyDataTab /></PageWrap>} />
         <Route path="/dashboard/tax"          element={<PageWrap><TaxTab /></PageWrap>} />
+        <Route path="/dashboard/connections"  element={<PageWrap><ConnectionsTab /></PageWrap>} />
 
         {/* Catch-all inside dashboard */}
         <Route path="*" element={<Navigate to="/dashboard" replace />} />

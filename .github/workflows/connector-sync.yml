@@ -1,0 +1,50 @@
+name: connector-sync
+
+# Scheduled sweep that pulls every user's linked external connectors
+# (Splitwise, crypto) into SpendTrail (ADR 0002 D5, TC03).
+#
+# Design: this job holds NO database or encryption secrets. It simply POSTs to
+# a token-guarded endpoint on the already-deployed app, which runs the sweep
+# inside App Service where the real secrets (AZURE_POSTGRES_URL,
+# SPENDTRAIL_ENCRYPTION_KEY, connector keys) already live.
+#
+# Required GitHub Secrets (Settings → Secrets → Actions):
+#   APP_BASE_URL          Public base URL of the deployed app, e.g.
+#                         https://spendtrail-app.azurewebsites.net  (no trailing slash)
+#   CONNECTOR_SYNC_TOKEN  Shared secret; MUST equal the CONNECTOR_SYNC_TOKEN
+#                         App Service Application Setting. Generate once, e.g.
+#                         `openssl rand -hex 32`.
+
+on:
+  schedule:
+    # Every 6 hours, on the hour (UTC). Tune as connector volume grows.
+    - cron: "0 */6 * * *"
+  workflow_dispatch: {}      # allow manual "Run workflow" for ad-hoc syncs
+
+# Never run two sweeps at once; cancel a stale one if a new tick fires.
+concurrency:
+  group: connector-sync
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    name: Trigger connector sweep
+    runs-on: ubuntu-latest
+    steps:
+      - name: POST /api/connections/sync/all
+        env:
+          APP_BASE_URL: ${{ secrets.APP_BASE_URL }}
+          CONNECTOR_SYNC_TOKEN: ${{ secrets.CONNECTOR_SYNC_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${APP_BASE_URL:-}" ] || [ -z "${CONNECTOR_SYNC_TOKEN:-}" ]; then
+            echo "::error::APP_BASE_URL and CONNECTOR_SYNC_TOKEN secrets must be set."
+            exit 1
+          fi
+          url="${APP_BASE_URL%/}/api/connections/sync/all"
+          echo "Triggering connector sweep at ${url}"
+          # --fail-with-body so a non-2xx prints the server's JSON error and fails the job.
+          body="$(curl --fail-with-body -sS -X POST "$url" \
+                    -H "X-Connector-Sync-Token: ${CONNECTOR_SYNC_TOKEN}" \
+                    -H "Content-Type: application/json")"
+          echo "Sweep result: ${body}"

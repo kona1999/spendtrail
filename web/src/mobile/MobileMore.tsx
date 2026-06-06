@@ -11,6 +11,7 @@ import {
   PencilLine,
   Bot,
   ShieldCheck,
+  Plug,
   ChevronRight,
   LogOut,
   type LucideIcon,
@@ -31,6 +32,7 @@ const ITEMS: Item[] = [
   { key: "health",   Icon: HeartPulse,     label: "Financial Health",     desc: "Your overall financial health score"  },
   { key: "money",    Icon: Landmark,       label: "Accounts & Net Worth", desc: "Balances, debts, alerts & exports"    },
   { key: "manual",   Icon: PencilLine,     label: "Manual Entry",         desc: "Add an income or expense by hand"     },
+  { key: "connections", Icon: Plug,        label: "Connections",          desc: "Link Splitwise & crypto accounts"     },
   { key: "ai",       Icon: Bot,            label: "Ask AI",               desc: "Chat with Claude about your spending" },
   { key: "privacy",  Icon: ShieldCheck,    label: "Privacy & Data",       desc: "Privacy policy & delete account"      },
 ];

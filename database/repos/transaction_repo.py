@@ -119,6 +119,96 @@ def insert_manual(conn, user_id: str, row_dict: dict) -> None:
     )
 
 
+# ------------------------------------------------------------------ #
+#  CONNECTOR UPSERT  (TC02, ADR 0002)                                  #
+# ------------------------------------------------------------------ #
+def _connector_dedup_hash(source: str, external_id: str) -> str:
+    """
+    Stable dedup_hash for connector rows, derived from the provider's record id
+    rather than date|desc|amount. Keeps the legacy UNIQUE(user_id, dedup_hash)
+    satisfied without false-colliding two distinct external records that happen
+    to share the same amount/description.
+    """
+    return hashlib.md5(f"{source}|{external_id}".encode()).hexdigest()
+
+
+def upsert_connector_batch(
+    conn,
+    user_id: str,
+    connection_id: str,
+    source: str,
+    txns: list[dict],
+) -> dict:
+    """
+    Upsert connector-sourced transactions keyed by (user_id, source, external_id).
+
+    `txns` are canonical-transaction dicts (see
+    pipeline.connectors.CanonicalTransaction): external_id, date, description,
+    amount (positive), transaction_type ('debit'|'credit'), and optional
+    category / category_type / payment_mode.
+
+    Re-syncing a mutable source updates the existing row in place rather than
+    duplicating. Returns {"inserted": n, "updated": m}.
+    """
+    inserted = updated = 0
+    for t in txns:
+        ext = str(t["external_id"]).strip()
+        if not ext:
+            raise ValueError("connector transaction is missing external_id")
+        ts = pd.Timestamp(t["date"])
+        row = {
+            "id":         str(uuid.uuid4()),
+            "uid":        user_id,
+            "cid":        connection_id,
+            "date":       ts.date(),
+            "desc":       str(t.get("description", "")).strip(),
+            "amount":     float(t["amount"]),
+            "tt":         str(t.get("transaction_type", "debit")).lower(),
+            "source":     source,
+            "ext":        ext,
+            "year":       ts.year,
+            "month":      ts.month,
+            "mname":      ts.strftime("%B"),
+            "week":       int(ts.isocalendar().week),
+            "ym":         ts.to_period("M").strftime("%Y-%m"),
+            "cat":        t.get("category") or None,
+            "ct":         t.get("category_type") or None,
+            "pm":         t.get("payment_mode") or None,
+            "dh":         _connector_dedup_hash(source, ext),
+        }
+        result = conn.execute(
+            text(
+                "INSERT INTO transactions "
+                "(id, user_id, connection_id, date, description, amount, transaction_type, "
+                " source, external_id, year, month, month_name, week, year_month, "
+                " category, category_type, payment_mode, dedup_hash) "
+                "VALUES "
+                "(:id, :uid, :cid, :date, :desc, :amount, :tt, :source, :ext, "
+                " :year, :month, :mname, :week, :ym, :cat, :ct, :pm, :dh) "
+                "ON CONFLICT (user_id, source, external_id) WHERE external_id IS NOT NULL "
+                "DO UPDATE SET "
+                "  date = EXCLUDED.date, description = EXCLUDED.description, "
+                "  amount = EXCLUDED.amount, transaction_type = EXCLUDED.transaction_type, "
+                "  year = EXCLUDED.year, month = EXCLUDED.month, month_name = EXCLUDED.month_name, "
+                "  week = EXCLUDED.week, year_month = EXCLUDED.year_month, "
+                "  category = EXCLUDED.category, category_type = EXCLUDED.category_type, "
+                "  payment_mode = EXCLUDED.payment_mode, connection_id = EXCLUDED.connection_id "
+                "RETURNING (xmax = 0) AS inserted"
+            ),
+            row,
+        ).fetchone()
+        if row_inserted(result):
+            inserted += 1
+        else:
+            updated += 1
+    return {"inserted": inserted, "updated": updated}
+
+
+def row_inserted(result) -> bool:
+    """True if the upsert RETURNING row indicates an INSERT (xmax = 0) vs an UPDATE."""
+    return bool(result.inserted)
+
+
 def delete_transaction(conn, user_id: str, txn_id: str) -> bool:
     """Delete a manual transaction by id. Returns True if a row was deleted."""
     result = conn.execute(

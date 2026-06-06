@@ -9,6 +9,7 @@ from typing import Callable
 import pandas as pd
 from fastapi import APIRouter, Depends, Query, status
 
+from api import cache as gold_cache
 from api.deps.auth import current_user_id
 from api.errors import APIError
 from database.connection import get_conn
@@ -63,14 +64,21 @@ def get_view(
             code="unknown_view",
         )
 
-    with get_conn(user_id) as conn:
-        df = fetcher(conn)
+    # Cache-aside: try Redis first (full unfiltered records), fall through to DB.
+    rows = gold_cache.get_gold(user_id, view)
+    if rows is None:
+        with get_conn(user_id) as conn:
+            df = fetcher(conn)
+        rows = _df_to_records(df)
+        gold_cache.set_gold(user_id, view, rows)
 
-    if months and "year_month" in df.columns:
-        df = df[df["year_month"].isin(months)]
+    # Apply month filter in Python so we cache one entry per view (not per combo).
+    if months:
+        month_set = set(months)
+        rows = [r for r in rows if r.get("year_month") in month_set]
 
     return {
         "view":  view,
-        "rows":  _df_to_records(df),
-        "count": int(len(df)),
+        "rows":  rows,
+        "count": int(len(rows)),
     }

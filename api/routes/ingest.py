@@ -9,6 +9,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, File, Query, UploadFile, status
 from pydantic import BaseModel
 
+from api import cache as gold_cache
 from api.deps.auth import current_user_id
 from api.errors import APIError
 from core import plans
@@ -89,6 +90,10 @@ async def ingest_pdf(
         except OSError:
             pass
 
+    # New data in Gold layer — bust the cache for all views.
+    if not result.get("duplicate"):
+        gold_cache.invalidate_user(user_id)
+
     return IngestResponse(
         bank=result.get("bank", ""),
         statement_month=result.get("statement_month", ""),
@@ -109,4 +114,5 @@ def delete_statement(statement_id: str, user_id: str = Depends(current_user_id))
     result = orchestrator.delete_statement(statement_id, user_id)
     if not result.get("success"):
         raise APIError(status.HTTP_404_NOT_FOUND, result.get("message", "Not found"), code="not_found")
+    gold_cache.invalidate_user(user_id)
     return DeleteResponse(**result)

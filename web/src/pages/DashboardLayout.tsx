@@ -39,6 +39,7 @@ const PAGE_TITLES: Record<string, string> = {
   "/dashboard/health":       "Health Score",
   "/dashboard/money":        "Accounts & Net Worth",
   "/dashboard/privacy-data": "Privacy & Data",
+  "/dashboard/tax":          "Tax Report",
 };
 
 export default function DashboardLayout() {

@@ -37,8 +37,9 @@ from api.middleware import (
     SecurityHeadersMiddleware,
 )
 from api.routes import (
-    account, accounts, ai, alerts, analytics, budget, debts, exports, forecast,
-    goals, gold, ingest, manual, plan, subscriptions,
+    account, accounts, ai, alerts, analytics, billing, budget, connections,
+    debts, exports, forecast, goals, gold, ingest, manual, plan, subscriptions,
+    tax,
 )
 from api.errors import register_exception_handlers
 from core.logging import configure_logging, get_logger
@@ -105,6 +106,9 @@ _routers = [
     ai.router,
     account.router,
     plan.router,
+    billing.router,
+    tax.router,
+    connections.router,
 ]
 
 for _router in _routers:

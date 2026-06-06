@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { LogOut, ChevronDown, Zap } from "lucide-react";
+import { LogOut, ChevronDown, Zap, CreditCard } from "lucide-react";
 import type { User } from "@supabase/supabase-js";
 import { useAuth } from "../contexts/AuthContext";
 import { usePlan } from "../hooks/usePlan";
+import { createPortalSession } from "../lib/api";
 import ThemeToggle from "./ThemeToggle";
 import CurrencySelect from "./CurrencySelect";
 import { getCurrencySymbol, setCurrencySymbol } from "../lib/format";
@@ -107,6 +108,37 @@ export default function ProfileMenu() {
               <span className="text-sm text-muted">Theme</span>
               <ThemeToggle />
             </div>
+          </div>
+
+          {/* Billing / subscription */}
+          <div className="px-4 py-2 border-b border-border">
+            {isPro ? (
+              <button
+                onClick={async () => {
+                  setOpen(false);
+                  try {
+                    const url = await createPortalSession();
+                    window.location.href = url;
+                  } catch {
+                    // portal unavailable — send to pricing page as fallback
+                    window.location.href = "/pricing";
+                  }
+                }}
+                className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm text-text hover:bg-border/50 transition-colors"
+              >
+                <CreditCard className="w-4 h-4 text-muted" aria-hidden />
+                Manage subscription
+              </button>
+            ) : (
+              <a
+                href="/pricing"
+                onClick={() => setOpen(false)}
+                className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm text-accent hover:bg-accent/10 transition-colors"
+              >
+                <Zap className="w-4 h-4" aria-hidden />
+                Upgrade to Pro
+              </a>
+            )}
           </div>
 
           {/* Sign out */}

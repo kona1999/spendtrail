@@ -22,7 +22,8 @@ the user's sensitive data is not held hostage to the auth step.
 
 from core.logging import get_logger
 from database.connection import get_conn
-from database.repos import upload_repo, user_repo
+from database.repos import connection_repo, upload_repo, user_repo
+from pipeline.connectors import sync_service
 from storage.azure_client import AzureStorageClient
 
 logger = get_logger("spendtrail.account_deletion")
@@ -52,11 +53,12 @@ def delete_account(user_id: str) -> dict:
     caller can report what did/didn't get cleaned up.
     """
     summary: dict = {
-        "user_found":       False,
-        "db_deleted":       False,
-        "supabase_deleted": False,
-        "blobs_deleted":    0,
-        "errors":           [],
+        "user_found":          False,
+        "db_deleted":          False,
+        "supabase_deleted":    False,
+        "blobs_deleted":       0,
+        "connections_revoked": 0,
+        "errors":              [],
     }
 
     # ── Look up auth info before anything is deleted ──────────────────────
@@ -87,6 +89,20 @@ def delete_account(user_id: str) -> dict:
     except Exception as exc:
         # Azure unavailable entirely — record and continue with DB deletion.
         summary["errors"].append(f"azure_unavailable: {exc}")
+
+    # ── 1.5 Revoke external connector grants (need creds before the cascade) ─
+    # The connections row (with its encrypted credential) is destroyed by the
+    # ON DELETE CASCADE in step 2; revoke upstream first so the grant also dies
+    # on the provider's side. Best-effort — never blocks erasure.
+    try:
+        with get_conn(user_id) as conn:
+            conns = connection_repo.list_connections(conn, user_id)
+            for c in conns:
+                creds = connection_repo.get_credentials(conn, user_id, c["id"])
+                if sync_service.revoke_credentials(c["provider"], creds):
+                    summary["connections_revoked"] += 1
+    except Exception as exc:
+        summary["errors"].append(f"connector_revoke: {exc}")
 
     # ── 2. PostgreSQL (cascades to all child tables) ──────────────────────
     try:

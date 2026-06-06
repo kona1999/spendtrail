@@ -55,6 +55,11 @@ def exports_enabled(plan: str) -> bool:
     return is_pro(plan)
 
 
+def connectors_enabled(plan: str) -> bool:
+    """External connectors (Splitwise, crypto) are Pro-only (ADR 0002, TC08)."""
+    return is_pro(plan)
+
+
 def ai_enabled(plan: str) -> bool:
     """Free gets a small taste (cap > 0); Pro full. False only if a cap is set to 0."""
     return ai_token_cap(plan) != 0
@@ -75,6 +80,7 @@ def plan_limits(plan: str) -> dict:
         "uploads_per_month": uploads_per_month(plan),
         "ai_monthly_tokens": ai_token_cap(plan),
         "exports": exports_enabled(plan),
+        "connectors": connectors_enabled(plan),
         "ai": ai_enabled(plan),
         "unlimited_uploads": uploads_per_month(plan) == UNLIMITED,
     }
@@ -111,6 +117,7 @@ def public_catalog() -> list[dict]:
                 "Unlimited bank-statement uploads",
                 "Ask AI — the Claude-powered analyst, in full",
                 "Excel & PDF exports",
+                "External connectors — Splitwise & crypto auto-sync",
             ],
         },
     ]

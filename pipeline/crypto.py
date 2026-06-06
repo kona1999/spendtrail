@@ -54,6 +54,26 @@ def decrypt_bytes(data: bytes) -> bytes:
     return _get_fernet().decrypt(data)
 
 
+def encrypt_str(text: str) -> str:
+    """Encrypt a UTF-8 string → urlsafe-base64 ciphertext (safe to store as TEXT)."""
+    return encrypt_bytes(text.encode("utf-8")).decode("ascii")
+
+
+def decrypt_str(token: str) -> str:
+    """Inverse of encrypt_str. Raises cryptography.fernet.InvalidToken on tamper/wrong key."""
+    return decrypt_bytes(token.encode("ascii")).decode("utf-8")
+
+
+def encrypt_json(obj) -> str:
+    """Encrypt a JSON-serializable object (e.g. a credentials dict) → ciphertext string."""
+    return encrypt_str(json.dumps(obj, separators=(",", ":"), sort_keys=True))
+
+
+def decrypt_json(token: str):
+    """Inverse of encrypt_json → the original object."""
+    return json.loads(decrypt_str(token))
+
+
 # ------------------------------------------------------------------ #
 #  JSON FILES                                                          #
 # ------------------------------------------------------------------ #

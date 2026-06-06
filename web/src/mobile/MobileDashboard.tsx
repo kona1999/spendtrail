@@ -20,6 +20,7 @@ import HomeTab from "../tabs/HomeTab";
 import ManualTab from "../tabs/ManualTab";
 import AskAITab from "../tabs/AskAITab";
 import PrivacyDataTab from "../tabs/PrivacyDataTab";
+import ConnectionsTab from "../tabs/ConnectionsTab";
 import MonthSelector from "../components/MonthSelector";
 import Brand from "../components/Brand";
 
@@ -33,6 +34,7 @@ const SECTION_LABELS: Record<string, string> = {
   health:   "Financial Health",
   money:    "Accounts & Net Worth",
   manual:   "Manual Entry",
+  connections: "Connections",
   ai:       "Ask AI",
   privacy:  "Privacy & Data",
 };
@@ -147,6 +149,7 @@ export default function MobileDashboard() {
         {showSection && activeSection === "health"   && <HealthTab />}
         {showSection && activeSection === "money"    && <HomeTab availableMonths={availableMonths} />}
         {showSection && activeSection === "manual"   && <ManualTab />}
+        {showSection && activeSection === "connections" && <ConnectionsTab />}
         {showSection && activeSection === "ai"       && <AskAITab />}
         {showSection && activeSection === "privacy"  && <PrivacyDataTab />}
       </main>

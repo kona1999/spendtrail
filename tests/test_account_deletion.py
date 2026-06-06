@@ -33,17 +33,19 @@ def client():
 # ──────────────────────────────────────────────────────────────────────────
 #  delete_account orchestrator
 # ──────────────────────────────────────────────────────────────────────────
+@patch("pipeline.account_deletion.connection_repo")
 @patch("dashboard.supabase_client.get_supabase_admin")
 @patch("pipeline.account_deletion.AzureStorageClient")
 @patch("pipeline.account_deletion.user_repo")
 @patch("pipeline.account_deletion.upload_repo")
 @patch("pipeline.account_deletion.get_conn")
 def test_delete_account_happy_path(
-    mock_conn, mock_uploads, mock_user_repo, mock_az_cls, mock_admin,
+    mock_conn, mock_uploads, mock_user_repo, mock_az_cls, mock_admin, mock_crepo,
 ):
     from pipeline import account_deletion
 
     mock_conn.return_value.__enter__.return_value = object()
+    mock_crepo.list_connections.return_value = []   # no linked connectors
     mock_user_repo.get_auth_info.return_value = {"email": ACCOUNT_EMAIL, "supabase_id": "sb-123"}
     mock_uploads.list_uploads.return_value = [
         {"azure_bronze_blob": "bronze/2026-05/amex/x.pdf", "azure_silver_blob": "silver/user-del/s.csv"},

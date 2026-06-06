@@ -178,8 +178,14 @@ az webapp config appsettings set \
     LOG_FORMAT="json" \
     API_CORS_ORIGINS="https://${APP}.azurewebsites.net" \
     APP_URL="https://${APP}.azurewebsites.net" \
+    CONNECTOR_SYNC_TOKEN="<random-hex>" \
+    WALLET_API_KEY="" \
     WEBSITES_PORT="8000"
 ```
+
+> **Migrations 012 + 013** (external connectors + connection balances) apply
+> automatically on the next deploy via the container's `python -m database.migrate`
+> boot step. No manual action.
 
 Where to find each value:
 | Setting | Source |
@@ -189,6 +195,8 @@ Where to find each value:
 | `SUPABASE_URL` / `SUPABASE_ANON_KEY` | Supabase dashboard → Project settings → API |
 | `SUPABASE_JWT_SECRET` | Supabase dashboard → Project settings → API → JWT secret |
 | `APP_ENCRYPTION_KEY` | Generate: `python -c "import secrets; print(secrets.token_urlsafe(48))"` |
+| `CONNECTOR_SYNC_TOKEN` | Shared secret guarding the connector sweep (ADR 0002). Generate: `openssl rand -hex 32`. Must match the `CONNECTOR_SYNC_TOKEN` GitHub Secret used by `.github/workflows/connector-sync.yml`. Leave unset to disable the scheduled sweep entirely (endpoint returns 404). |
+| `WALLET_API_KEY` | Holdings-provider key for the crypto wallet connector (ADR 0002, default provider Zerion — `WALLET_PROVIDER` overrides). Leave unset to no-op (wallets resolve to zero balances). Get one from the [Zerion API](https://zerion.io/api). |
 
 ---
 
@@ -206,6 +214,8 @@ Go to: **GitHub repo → Settings → Secrets and variables → Actions → New 
 | `AZURE_CREDENTIALS` | Service principal JSON — see below |
 | `AZURE_APP_SERVICE_NAME` | `spendtrail-app` |
 | `AZURE_RESOURCE_GROUP` | `spendtrail-rg` |
+| `APP_BASE_URL` | `https://spendtrail-app.azurewebsites.net` (no trailing slash) — used by `connector-sync.yml` |
+| `CONNECTOR_SYNC_TOKEN` | Same value as the `CONNECTOR_SYNC_TOKEN` App Service setting — used by `connector-sync.yml` |
 
 **Creating the service principal** (`AZURE_CREDENTIALS`):
 
