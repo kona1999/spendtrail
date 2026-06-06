@@ -254,7 +254,8 @@ def test_create_connection_rejects_unknown_provider(client):
 
 def test_create_connection_ok(client):
     with patch("api.routes.connections.get_conn", _ctx(MagicMock())), \
-         patch("api.routes.connections.connection_repo") as crepo:
+         patch("api.routes.connections.connection_repo") as crepo, \
+         patch("api.routes.connections._verify_link_credentials") as verify:
         crepo.create_connection.return_value = _META
         r = client.post("/connections", json={
             "provider": "splitwise", "display_name": "My SW",
@@ -265,6 +266,21 @@ def test_create_connection_ok(client):
     # the raw credential was passed to the repo (which encrypts it)
     _, kw = crepo.create_connection.call_args
     assert kw["credentials"] == {"token": "x"}
+    verify.assert_called_once_with("splitwise", {"token": "x"})
+
+
+def test_create_connection_rejects_bad_credentials(client):
+    with patch("api.routes.connections.get_connector") as gc:
+        connector = MagicMock()
+        connector.authenticate.side_effect = bc.AuthenticationError("bad key")
+        gc.return_value = connector
+        r = client.post("/connections", json={
+            "provider": "splitwise",
+            "credentials": {"api_key": "wrong"},
+            "consent": True,
+        })
+    assert r.status_code == 400
+    assert r.json()["error"]["code"] == "bad_connector_credentials"
 
 
 def test_delete_connection_404(client):

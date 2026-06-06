@@ -24,6 +24,7 @@ from core import plans
 from database.connection import get_conn
 from database.repos import connection_repo, user_repo
 from pipeline.connectors import KNOWN_PROVIDERS, consent as consent_disclosures
+from pipeline.connectors import AuthenticationError, ConnectorError, get_connector
 from pipeline.connectors import sync_service
 
 
@@ -93,6 +94,31 @@ class SyncSummary(BaseModel):
     failed: int
 
 
+def _verify_link_credentials(provider: str, credentials: dict | None) -> None:
+    try:
+        connector = get_connector(provider)
+        connector.authenticate(credentials or {})
+        connector.verify()
+    except AuthenticationError as exc:
+        raise APIError(
+            status.HTTP_400_BAD_REQUEST,
+            f"{exc} Check the {provider} credential and try linking again.",
+            code="bad_connector_credentials",
+        )
+    except ConnectorError as exc:
+        raise APIError(
+            status.HTTP_400_BAD_REQUEST,
+            f"Could not verify {provider} credentials: {exc}",
+            code="connector_verification_failed",
+        )
+    except KeyError:
+        raise APIError(
+            status.HTTP_400_BAD_REQUEST,
+            f"Provider '{provider}' is not implemented yet.",
+            code="unknown_provider",
+        )
+
+
 @router.get("", response_model=ConnectionList)
 def list_connections(user_id: str = Depends(current_user_id)) -> ConnectionList:
     with get_conn(user_id) as conn:
@@ -126,6 +152,7 @@ def create_connection(
             "You must accept the data disclosure before linking this connection.",
             code="consent_required",
         )
+    _verify_link_credentials(payload.provider, payload.credentials)
     try:
         with get_conn(user_id) as conn:
             row = connection_repo.create_connection(

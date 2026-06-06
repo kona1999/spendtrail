@@ -256,6 +256,16 @@ class BaseConnector(ABC):
         """
         return None
 
+    def verify(self) -> None:
+        """
+        Optional lightweight credential check after `authenticate()`.
+
+        Connectors that can cheaply validate a token without importing data
+        should override this so link-time validation catches bad credentials
+        before they are encrypted and stored.
+        """
+        return None
+
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
         # `provider` is required on concrete (non-abstract) subclasses; enforced

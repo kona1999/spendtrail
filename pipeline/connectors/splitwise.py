@@ -200,3 +200,8 @@ class SplitwiseConnector(BaseConnector):
             transactions=len(transactions), balances=len(balances),
         )
         return SyncResult(transactions=transactions, balances=balances, cursor=new_cursor)
+
+    def verify(self) -> None:
+        if not self._api_key:
+            raise AuthenticationError("authenticate() must be called before verify()")
+        make_client(self._api_key).current_user_id()

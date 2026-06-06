@@ -12,7 +12,14 @@ import {
   useSyncConnection,
 } from "../hooks/useConnections";
 
-type FieldDef = { key: string; label: string; placeholder?: string; type?: string; optional?: boolean };
+type FieldDef = {
+  key: string;
+  label: string;
+  placeholder?: string;
+  type?: string;
+  optional?: boolean;
+  hint?: string;
+};
 
 const PROVIDER_META: Record<string, { label: string; Icon: LucideIcon; fields: FieldDef[] }> = {
   crypto_wallet: {
@@ -23,7 +30,12 @@ const PROVIDER_META: Record<string, { label: string; Icon: LucideIcon; fields: F
   splitwise: {
     label: "Splitwise",
     Icon: Users,
-    fields: [{ key: "api_key", label: "Splitwise API key", type: "password" }],
+    fields: [{
+      key: "api_key",
+      label: "Splitwise API key",
+      type: "password",
+      hint: "Use the API key from your Splitwise project detail page, not the consumer key or secret.",
+    }],
   },
   crypto_exchange: {
     label: "Crypto exchange",
@@ -173,6 +185,7 @@ function AddForm({
               className="w-full"
               placeholder={f.placeholder}
             />
+            {f.hint && <div className="text-xs text-muted mt-1">{f.hint}</div>}
           </label>
         ))}
       </div>
