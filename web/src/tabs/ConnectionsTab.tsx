@@ -308,6 +308,10 @@ export default function ConnectionsTab() {
             const Icon = meta?.Icon ?? Plug;
             const tint = STATUS_TINT[c.status] ?? "#8b949e";
             const syncingThis = syncMut.isPending && syncMut.variables === c.id;
+            const deletingThis = deleteMut.isPending && deleteMut.variables === c.id;
+            const unlinkError = deleteMut.isError && deleteMut.variables === c.id
+              ? ApiError(deleteMut.error)
+              : null;
             return (
               <div key={c.id} className="card-subtle rounded-xl p-4" style={{ borderLeft: `3px solid ${tint}` }}>
                 <div className="flex items-start justify-between gap-3">
@@ -330,6 +334,9 @@ export default function ConnectionsTab() {
                 {c.last_error && (
                   <div className="mt-1 text-xs text-danger line-clamp-2">⚠ {c.last_error}</div>
                 )}
+                {unlinkError && (
+                  <div className="mt-1 text-xs text-danger line-clamp-2">Unlink failed: {unlinkError}</div>
+                )}
 
                 <div className="mt-3 flex gap-2">
                   <button
@@ -343,14 +350,15 @@ export default function ConnectionsTab() {
                   <button
                     onClick={() => {
                       if (confirm(`Unlink "${c.display_name || meta?.label || c.provider}"? Its imported data will be removed.`)) {
+                        deleteMut.reset();
                         deleteMut.mutate(c.id);
                       }
                     }}
-                    disabled={deleteMut.isPending && deleteMut.variables === c.id}
+                    disabled={deletingThis}
                     className="btn-ghost text-xs text-danger"
                   >
                     <Trash2 className="w-3.5 h-3.5 mr-1 inline" />
-                    Unlink
+                    {deletingThis ? "Unlinking..." : "Unlink"}
                   </button>
                 </div>
               </div>

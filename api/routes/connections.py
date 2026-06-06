@@ -21,6 +21,7 @@ from api import cache as gold_cache
 from api.deps.auth import current_user_id
 from api.errors import APIError
 from core import plans
+from core.logging import get_logger
 from database.connection import get_conn
 from database.repos import connection_repo, user_repo
 from pipeline.connectors import KNOWN_PROVIDERS, consent as consent_disclosures
@@ -29,6 +30,7 @@ from pipeline.connectors import sync_service
 
 
 router = APIRouter(prefix="/connections", tags=["connections"])
+logger = get_logger(__name__)
 
 
 def require_connectors_pro(user_id: str = Depends(current_user_id)) -> str:
@@ -179,14 +181,32 @@ def delete_connection(
     """
     # Read provider + creds, then revoke OUTSIDE the txn (no network call held
     # inside a DB transaction).
+    meta = None
+    creds = None
     with get_conn(user_id) as conn:
         meta = connection_repo.get_connection(conn, user_id, connection_id)
-        creds = (
-            connection_repo.get_credentials(conn, user_id, connection_id)
-            if meta else None
-        )
+        if meta:
+            try:
+                creds = connection_repo.get_credentials(conn, user_id, connection_id)
+            except Exception as exc:
+                logger.warning(
+                    "connector_unlink_credential_read_failed",
+                    user_id=user_id,
+                    connection_id=connection_id,
+                    provider=meta["provider"],
+                    error=str(exc),
+                )
     if meta:
-        sync_service.revoke_credentials(meta["provider"], creds)
+        try:
+            sync_service.revoke_credentials(meta["provider"], creds)
+        except Exception as exc:
+            logger.warning(
+                "connector_unlink_revoke_failed",
+                user_id=user_id,
+                connection_id=connection_id,
+                provider=meta["provider"],
+                error=str(exc),
+            )
 
     with get_conn(user_id) as conn:
         ok = connection_repo.delete_connection(conn, user_id, connection_id)

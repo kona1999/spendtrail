@@ -173,6 +173,19 @@ def test_delete_connection_revokes_then_deletes(client):
     svc.revoke_credentials.assert_called_once_with("splitwise", {"token": "t"})
 
 
+def test_delete_connection_still_deletes_when_credentials_are_unreadable(client):
+    with patch("api.routes.connections.get_conn", _ctx(MagicMock())), \
+         patch("api.routes.connections.connection_repo") as crepo, \
+         patch("api.routes.connections.sync_service") as svc:
+        crepo.get_connection.return_value = {"id": "c1", "provider": "splitwise"}
+        crepo.get_credentials.side_effect = RuntimeError("cannot decrypt")
+        crepo.delete_connection.return_value = True
+        r = client.delete("/connections/c1")
+    assert r.status_code == 204
+    svc.revoke_credentials.assert_called_once_with("splitwise", None)
+    crepo.delete_connection.assert_called_once()
+
+
 # ------------------------------------------------------------------ #
 #  consent gate + disclosure                                         #
 # ------------------------------------------------------------------ #
