@@ -99,9 +99,11 @@ def test_overview_top_merchants_include_splitwise(clean_db, make_user, admin_eng
         _seed(conn, uid)
         merch = transaction_repo.get_top_merchants(conn)
 
-    names = set(merch["description"])
-    # Splitwise descriptions are upper-cased through the Silver normalization
-    assert any("DINNER SPLIT" == n or "DINNER SPLIT" in n for n in names), names
+    names = {str(n).lower() for n in merch["description"]}
+    # Connector descriptions are stored as-is (NOT upper-cased like bank/Silver
+    # rows), so match case-insensitively. The point: Splitwise merchants surface.
+    assert "dinner split" in names, names
+    assert "groceries split" in names, names
 
 
 def test_month_isolation_filter(clean_db, make_user, admin_engine):
