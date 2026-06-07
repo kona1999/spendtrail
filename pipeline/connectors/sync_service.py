@@ -25,6 +25,8 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any
 
+from cryptography.fernet import InvalidToken
+
 from core.logging import get_logger
 from core import plans
 from database.connection import get_conn, get_pipeline_conn
@@ -36,6 +38,11 @@ from pipeline.connectors import (
 )
 
 logger = get_logger(__name__)
+
+_CREDENTIAL_DECRYPT_ERROR = (
+    "Stored connector credential could not be decrypted. "
+    "Unlink and reconnect this account."
+)
 
 
 def _canon_to_dict(txn) -> dict[str, Any]:
@@ -105,11 +112,26 @@ def sync_connection(user_id: str, connection_id: str) -> dict[str, Any]:
         meta = connection_repo.get_connection(conn, user_id, connection_id)
         if not meta:
             raise KeyError(f"connection {connection_id!r} not found for user")
-        credentials = connection_repo.get_credentials(conn, user_id, connection_id)
         cursor = meta["sync_cursor"]
-    provider = meta["provider"]
-
-    log = logger.bind(user_id=user_id, connection_id=connection_id, provider=provider)
+        provider = meta["provider"]
+        log = logger.bind(user_id=user_id, connection_id=connection_id, provider=provider)
+        try:
+            credentials = connection_repo.get_credentials(conn, user_id, connection_id)
+        except InvalidToken as exc:
+            log.warning("connector_credentials_decrypt_failed", error=exc.__class__.__name__)
+            connection_repo.update_sync_state(
+                conn,
+                user_id,
+                connection_id,
+                status="error",
+                last_error=_CREDENTIAL_DECRYPT_ERROR,
+            )
+            return {
+                "connection_id": connection_id,
+                "provider": provider,
+                "ok": False,
+                "error": _CREDENTIAL_DECRYPT_ERROR,
+            }
 
     # 2. Pull from the provider with no DB txn held.
     try:

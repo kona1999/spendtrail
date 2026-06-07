@@ -12,6 +12,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
+from cryptography.fernet import InvalidToken
 from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -163,6 +164,23 @@ def test_sync_connection_failure_records_error():
     _, kw = mocks["connection_repo"].update_sync_state.call_args
     assert kw["status"] == "error"
     assert "provider 500" in kw["last_error"]
+    mocks["transaction_repo"].upsert_connector_batch.assert_not_called()
+
+
+def test_sync_connection_unreadable_credentials_records_error():
+    meta = {"id": "c1", "provider": "dummy_sync", "sync_cursor": None, "status": "active"}
+    mocks, patches = _patch_engine(meta)
+    mocks["connection_repo"].get_credentials.side_effect = InvalidToken()
+    try:
+        out = sync_service.sync_connection(FAKE_USER, "c1")
+    finally:
+        _stop(patches)
+
+    assert out["ok"] is False
+    assert "could not be decrypted" in out["error"]
+    _, kw = mocks["connection_repo"].update_sync_state.call_args
+    assert kw["status"] == "error"
+    assert "Unlink and reconnect" in kw["last_error"]
     mocks["transaction_repo"].upsert_connector_batch.assert_not_called()
 
 
