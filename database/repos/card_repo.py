@@ -77,6 +77,17 @@ def upsert_card_account(
     )
 
 
+def clear_statement_balance(conn, user_id: str, bank: str) -> None:
+    """NULL out statement_balance when no uploads remain for this bank."""
+    conn.execute(
+        text(
+            "UPDATE card_accounts SET statement_balance = NULL, updated_at = now() "
+            "WHERE user_id = :uid AND bank = :bank"
+        ),
+        {"uid": user_id, "bank": bank},
+    )
+
+
 def set_credit_limit(conn, user_id: str, bank: str, credit_limit: float) -> None:
     """
     Save a user-supplied credit limit.

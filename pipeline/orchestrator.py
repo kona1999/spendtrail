@@ -257,8 +257,17 @@ def delete_statement(statement_id: str, user_id: str = "default") -> dict:
     # 2. Delete from DB (transactions CASCADE from uploads).
     # Refresh views AFTER the delete commits — same AUTOCOMMIT requirement
     # as the insert path. Both calls are wrapped in @retry_db.
+    bank_key = entry.get("bank")
     _delete_upload_row(user_id, statement_id)
     _refresh_gold_views(user_id)
+
+    # 3. If no statements remain for this bank, clear the stale card_accounts
+    #    balance so it no longer appears as a liability in net worth.
+    if bank_key:
+        with get_conn(user_id) as conn:
+            remaining = upload_repo.count_uploads_by_bank(conn, user_id, bank_key)
+            if remaining == 0:
+                card_repo.clear_statement_balance(conn, user_id, bank_key)
 
     remaining = len(manifest) - 1
     logger.info(f"Statement deleted. {remaining} statement(s) remaining for user {user_id}.")
