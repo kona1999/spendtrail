@@ -22,6 +22,7 @@ router = APIRouter(prefix="/gold", tags=["gold"])
 # view name → fetcher function returning a DataFrame
 _VIEWS: dict[str, Callable] = {
     "monthly_summary":  transaction_repo.get_monthly_summary,
+    "cashflow_summary": transaction_repo.get_cashflow_summary,
     "category_totals":  transaction_repo.get_category_totals,
     "top_merchants":    transaction_repo.get_top_merchants,
     "monthly_totals":   transaction_repo.get_monthly_totals,

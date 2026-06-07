@@ -106,6 +106,37 @@ def test_overview_top_merchants_include_splitwise(clean_db, make_user, admin_eng
     assert "groceries split" in names, names
 
 
+def test_cashflow_summary_excludes_splitwise_keeps_cash(clean_db, make_user, admin_engine):
+    """
+    Option 3: Cash Flow = account cash only. cashflow_summary excludes Splitwise
+    (accrual) but includes bank + manual (real cash). monthly_summary (Overview)
+    still includes Splitwise.
+    """
+    uid = make_user()
+    with user_conn(admin_engine, uid) as conn:
+        _seed(conn, uid)
+        # a manual cash expense — must count toward cash flow
+        transaction_repo.insert_manual(conn, uid, {
+            "date": f"{CUR}-08", "description": "Cash lunch", "amount": 15,
+            "category": "Food", "transaction_type": "expense", "payment_mode": "Cash",
+        })
+        transaction_repo.refresh_views(conn)
+        cf = transaction_repo.get_cashflow_summary(conn)
+        full = transaction_repo.get_monthly_summary(conn)
+
+    cf_cur = {r.category: r.total_spend for r in cf[cf.year_month == CUR].itertuples()}
+    full_cur = {r.category: r.total_spend for r in full[full.year_month == CUR].itertuples()}
+
+    # Cash Flow: bank Food 100 + manual Food 15 = 115; Travel 30; NO Splitwise "Shared".
+    assert cf_cur.get("Food") == 115
+    assert cf_cur.get("Travel") == 30
+    assert "Shared" not in cf_cur, f"Splitwise must be excluded from cash flow, got {cf_cur}"
+
+    # Overview (matview) keeps Splitwise "Shared" AND the manual Food.
+    assert full_cur.get("Shared") == 65
+    assert full_cur.get("Food") == 115
+
+
 def test_month_isolation_filter(clean_db, make_user, admin_engine):
     """Mimic the Overview month filter: restricting to CUR excludes PRIOR rows."""
     uid = make_user()

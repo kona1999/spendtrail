@@ -257,6 +257,13 @@ def _to_float(df: pd.DataFrame, *cols: str) -> pd.DataFrame:
 # Safe-by-default: when app.user_id is unset, NULLIF -> NULL -> no rows.
 _USER_FILTER = "user_id = NULLIF(current_setting('app.user_id', true), '')::uuid"
 
+# Sources that are NOT real account cash movements — accrual/derived spend that
+# must be excluded from the Cash Flow view (but kept in spend/budget analytics).
+# Splitwise records your owed_share (what you consumed), not money leaving your
+# account. Bank/manual are genuine cash channels; a future bank-sync connector
+# would also be cash and must NOT be listed here.
+NON_CASH_SOURCES = ("splitwise",)
+
 
 def get_all_transactions(conn) -> pd.DataFrame:
     rows = conn.execute(
@@ -280,6 +287,29 @@ def get_monthly_summary(conn) -> pd.DataFrame:
             "SELECT year_month, category, sub_category, total_spend "
             f"FROM mv_monthly_summary WHERE {_USER_FILTER} ORDER BY year_month, category"
         )
+    ).fetchall()
+    df = pd.DataFrame(rows, columns=["year_month", "category", "sub_category", "total_spend"])
+    return _to_float(df, "total_spend")
+
+
+def get_cashflow_summary(conn) -> pd.DataFrame:
+    """
+    Month × category expense summary for the **Cash Flow** view (ADR 0002).
+
+    Same shape as get_monthly_summary, but excludes NON_CASH_SOURCES (Splitwise
+    owed-shares are accrual consumption, not money leaving your account). Computed
+    live from the base transactions table rather than mv_monthly_summary, which
+    has no source dimension. Splitwise stays in Overview/Budget via the matview;
+    only Cash Flow is account-cash-only.
+    """
+    rows = conn.execute(
+        text(
+            "SELECT year_month, category, sub_category, SUM(amount) AS total_spend "
+            f"FROM transactions WHERE category_type = 'expense' AND {_USER_FILTER} "
+            "AND source <> ALL(:excl) "
+            "GROUP BY year_month, category, sub_category ORDER BY year_month, category"
+        ),
+        {"excl": list(NON_CASH_SOURCES)},
     ).fetchall()
     df = pd.DataFrame(rows, columns=["year_month", "category", "sub_category", "total_spend"])
     return _to_float(df, "total_spend")

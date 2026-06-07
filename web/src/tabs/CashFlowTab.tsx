@@ -12,7 +12,9 @@ export default function CashFlowTab({ months }: { months: string[] }) {
   const baseLayout = makeBaseLayout(useTheme());
   const m = months.length ? months : undefined;
   const income = useGold("income_summary", m);
-  const summary = useGold("monthly_summary", m);
+  // Cash Flow is account-cash only — excludes accrual sources like Splitwise
+  // owed-shares (which stay in Overview/Budget). See cashflow_summary on the API.
+  const summary = useGold("cashflow_summary", m);
 
   const incomeRows = (income.data?.rows ?? []) as Row[];
   const summaryRows = (summary.data?.rows ?? []) as Row[];
@@ -89,7 +91,9 @@ export default function CashFlowTab({ months }: { months: string[] }) {
       <section className="panel">
         <h3 className="font-semibold">💧 Cash Flow</h3>
         <p className="text-xs text-muted mt-1">
-          Where your money comes from and where it goes.
+          Where your money comes from and where it goes — actual account cash
+          only. Shared/Splitwise balances are excluded here (they’re in your
+          spending &amp; net worth, not account cash flow).
         </p>
         <div className="mt-3 flex flex-wrap gap-3 text-xs text-muted">
           <span>
