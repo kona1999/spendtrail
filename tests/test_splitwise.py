@@ -82,6 +82,41 @@ def test_expense_handles_nested_user_id():
 
 
 # ------------------------------------------------------------------ #
+#  category mapping (Splitwise category → SpendTrail canonical)       #
+# ------------------------------------------------------------------ #
+@pytest.mark.parametrize("sw_name,expected", [
+    ("Dining out", "Food"),
+    ("Groceries", "Groceries"),
+    ("Taxi", "Travel"),
+    ("Gas/fuel", "Travel"),
+    ("Electricity", "Utilities"),
+    ("Rent", "Utilities"),
+    ("Movies", "Entertainment"),
+    ("Medical expenses", "Health"),
+    ("Clothing", "Shopping"),
+    ("General", "Shared"),
+])
+def test_category_mapping(sw_name, expected):
+    t = splitwise.expense_to_transaction(_expense(category={"id": 1, "name": sw_name}), MY_ID)
+    assert t.category == expected
+
+
+def test_category_unknown_falls_back_to_shared():
+    t = splitwise.expense_to_transaction(_expense(category={"name": "Quidditch supplies"}), MY_ID)
+    assert t.category == "Shared"
+
+
+def test_category_missing_falls_back_to_shared():
+    t = splitwise.expense_to_transaction(_expense(), MY_ID)  # fixture has no category
+    assert t.category == "Shared"
+
+
+def test_raw_splitwise_category_kept_in_metadata():
+    t = splitwise.expense_to_transaction(_expense(category={"name": "Dining out"}), MY_ID)
+    assert t.metadata.get("splitwise_category") == "Dining out"
+
+
+# ------------------------------------------------------------------ #
 #  friend_to_balances                                                #
 # ------------------------------------------------------------------ #
 def test_friend_positive_balance_is_asset():

@@ -72,6 +72,41 @@ def _my_owed_share(expense: dict, my_id: int | str) -> float:
     return 0.0
 
 
+# Map Splitwise's own expense categories (parent + leaf names) onto SpendTrail's
+# canonical categories so Splitwise spend flows into Budget and 50/30/20 (whose
+# BUCKET_MAP only knows: Food, Groceries, Utilities, Health, Finance / Shopping,
+# Travel, Entertainment, Laundry, Misc). Unknown / truly-uncategorized → "Shared".
+_SPLITWISE_CATEGORY_MAP: dict[str, str] = {
+    # Food and drink
+    "food and drink": "Food", "dining out": "Food", "groceries": "Groceries",
+    "liquor": "Entertainment",
+    # Entertainment
+    "entertainment": "Entertainment", "games": "Entertainment", "movies": "Entertainment",
+    "music": "Entertainment", "sports": "Entertainment",
+    # Transportation
+    "transportation": "Travel", "bicycle": "Travel", "bus/train": "Travel", "car": "Travel",
+    "gas/fuel": "Travel", "hotel": "Travel", "parking": "Travel", "plane": "Travel", "taxi": "Travel",
+    # Utilities (+ housing-as-needs)
+    "utilities": "Utilities", "cleaning": "Utilities", "electricity": "Utilities", "gas": "Utilities",
+    "heat": "Utilities", "trash": "Utilities", "tv/phone/internet": "Utilities", "water": "Utilities",
+    "rent": "Utilities", "mortgage": "Utilities",
+    # Home
+    "electronics": "Shopping", "furniture": "Shopping", "household supplies": "Shopping",
+    "maintenance": "Misc", "services": "Misc", "pets": "Misc", "home": "Misc",
+    # Life
+    "medical expenses": "Health", "insurance": "Finance", "clothing": "Shopping",
+    "education": "Misc", "childcare": "Misc", "gifts": "Shopping", "taxes": "Finance", "life": "Misc",
+    # Catch-alls
+    "general": "Shared", "uncategorized": "Shared", "other": "Shared",
+}
+
+
+def _map_category(expense: dict) -> str:
+    """SpendTrail category for a Splitwise expense, from its category name."""
+    name = ((expense.get("category") or {}).get("name") or "").strip().lower()
+    return _SPLITWISE_CATEGORY_MAP.get(name, "Shared")
+
+
 def expense_to_transaction(expense: dict, my_id: int | str) -> CanonicalTransaction | None:
     """
     Map one Splitwise expense to the user's spend transaction, or None to skip
@@ -84,6 +119,7 @@ def expense_to_transaction(expense: dict, my_id: int | str) -> CanonicalTransact
     owed = _my_owed_share(expense, my_id)
     if owed <= 0:
         return None
+    sw_cat = (expense.get("category") or {}).get("name")
     return CanonicalTransaction(
         external_id=f"splitwise:expense:{expense['id']}",
         date=_parse_date(expense.get("date") or expense.get("created_at")),
@@ -91,9 +127,10 @@ def expense_to_transaction(expense: dict, my_id: int | str) -> CanonicalTransact
         amount=round(owed, 2),
         transaction_type="debit",
         currency=expense.get("currency_code") or "USD",
-        category="Shared",
+        category=_map_category(expense),
         category_type="expense",
-        metadata={"cost": expense.get("cost"), "group_id": expense.get("group_id")},
+        metadata={"cost": expense.get("cost"), "group_id": expense.get("group_id"),
+                  "splitwise_category": sw_cat},
     )
 
 
