@@ -43,6 +43,16 @@ def test_encrypt_json_ciphertext_hides_values():
     assert "ABC123" not in token
 
 
+def test_get_fernet_refuses_ephemeral_key_in_prod(monkeypatch):
+    """Prod must NOT silently generate an ephemeral key (would lose creds on restart)."""
+    monkeypatch.setenv("RUN_MODE", "prod")
+    monkeypatch.delenv("SPENDTRAIL_ENCRYPTION_KEY", raising=False)
+    monkeypatch.setattr(crypto, "_fernet", None)           # force re-init
+    monkeypatch.setattr(crypto, "load_dotenv", lambda *a, **k: None)  # don't reload .env
+    with pytest.raises(RuntimeError, match="Refusing to auto-generate"):
+        crypto._get_fernet()
+
+
 # ------------------------------------------------------------------ #
 #  connection_repo — credential encryption                           #
 # ------------------------------------------------------------------ #

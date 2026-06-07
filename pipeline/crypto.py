@@ -33,7 +33,17 @@ def _get_fernet() -> Fernet:
     key = os.getenv(_KEY_VAR, "").strip()
 
     if not key:
-        # First run — generate a key and persist it to .env
+        # In prod (containers), NEVER silently generate: an ephemeral key is lost
+        # on every restart/redeploy, making all previously-encrypted data (e.g.
+        # connector credentials) undecryptable. Fail loud so it's set explicitly.
+        if os.getenv("RUN_MODE", "dev").strip().lower() == "prod":
+            raise RuntimeError(
+                f"{_KEY_VAR} is not set. Refusing to auto-generate an ephemeral "
+                f"encryption key in prod — it would silently destroy previously "
+                f"encrypted data on the next restart. Set {_KEY_VAR} to a stable "
+                f"Fernet key in the App Service configuration."
+            )
+        # Dev/local only — generate a key and persist it to .env.
         key = Fernet.generate_key().decode()
         with open(_ENV_FILE, "a") as f:
             f.write(f"\n# Data encryption key — DO NOT SHARE OR DELETE\n{_KEY_VAR}={key}\n")
