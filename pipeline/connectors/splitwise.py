@@ -5,20 +5,18 @@ Auth: a personal **API key** the user creates in Splitwise's developer console
 and pastes (no OAuth redirect/callback). Stored encrypted via the existing
 connection-credential machinery.
 
-Emits both record kinds:
-  - **Transactions** — your *owed share* of each expense becomes a spend
-    transaction (Splitwise's `cost` is the group total; `owed_share` is the
-    slice you're responsible for). Settlement "payments" are skipped — they
-    move money between people, they aren't spend.
+Emits **balances only** — never transactions:
   - **Balances** — your net balance with each friend becomes a net-worth line:
-    a positive Splitwise balance means the friend owes you (asset); negative
-    means you owe them (liability).
+    a positive Splitwise balance means the friend owes you (asset → raises your
+    net worth); a negative balance means you owe them (liability → lowers it).
 
-Incremental: the cursor is an ISO timestamp passed back as `updated_after`.
+Splitwise expenses are intentionally NOT imported as spend transactions.
+They are shared-expense settlements between people, not personal bank spend,
+and mixing them into Spending / Budget / 50-30-20 charts would distort those
+views. The net owed/owing amount is all that matters for your financial picture.
 
-Known v1 limitation: an expense deleted on Splitwise after a prior sync is
-skipped (not re-inserted) but an already-stored transaction for it is not
-removed — the upsert path has no delete. Tracked as a follow-up.
+Incremental: the cursor is an ISO timestamp (stored but currently unused —
+friends/balances are always fetched fresh).
 """
 
 from __future__ import annotations
@@ -219,24 +217,16 @@ class SplitwiseConnector(BaseConnector):
             raise AuthenticationError("authenticate() must be called before sync()")
         client = make_client(self._api_key)
 
-        my_id = client.current_user_id()
-
-        transactions = []
-        for exp in client.expenses(updated_after=cursor):
-            txn = expense_to_transaction(exp, my_id)
-            if txn is not None:
-                transactions.append(txn)
-
+        # Only fetch friend balances — what you owe / what you're owed.
+        # These flow into net worth (liability or asset) without polluting
+        # the Spending / Budget / 50-30-20 transaction views.
         balances = []
         for fr in client.friends():
             balances.extend(friend_to_balances(fr))
 
         new_cursor = datetime.now(timezone.utc).isoformat()
-        logger.info(
-            "splitwise_synced",
-            transactions=len(transactions), balances=len(balances),
-        )
-        return SyncResult(transactions=transactions, balances=balances, cursor=new_cursor)
+        logger.info("splitwise_synced", balances=len(balances))
+        return SyncResult(transactions=[], balances=balances, cursor=new_cursor)
 
     def verify(self) -> None:
         if not self._api_key:
