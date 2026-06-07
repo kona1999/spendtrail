@@ -1,6 +1,5 @@
-import { CSSProperties, FormEvent, useRef, useState } from "react";
+import { CSSProperties, FormEvent, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
-import { Turnstile, type TurnstileInstance } from "@marsidev/react-turnstile";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../contexts/AuthContext";
 import Brand from "../components/Brand";
@@ -68,8 +67,6 @@ const FEATURES = [
   { icon:"🔒", title:"Zero bank connection",
     desc:"Upload PDF statements. Your credentials never leave your device." },
 ];
-
-const TURNSTILE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY ?? "";
 
 // ── CSS ──────────────────────────────────────────────────────────── //
 const CSS = `
@@ -188,13 +185,8 @@ export default function Login() {
   const [spwd, setSpwd]           = useState("");
   const [cpwd, setCpwd]           = useState("");
   const [consent, setConsent]     = useState(false);
-  const [captchaToken, setCaptchaToken] = useState<string|null>(null);
-  const turnstileRef = useRef<TurnstileInstance>(null);
-
   if (loading) return <div style={{padding:32, color:"rgba(240,234,214,0.4)"}}>Loading…</div>;
   if (session) return <Navigate to="/" replace />;
-
-  // useEffect not needed — captcha only used for signup now
 
   // ── Reset all state and switch mode ─────────────────────── //
   const switchTo = (m: Mode, prefillEmail?: string) => {
@@ -204,10 +196,9 @@ export default function Login() {
     setMsg(null);
     setPassword(""); setFirstName(""); setLastName("");
     setMobile(""); setSpwd(""); setCpwd("");
-    setConsent(false); setCaptchaToken(null);
+    setConsent(false);
     if (prefillEmail !== undefined) setEmail(prefillEmail);
     else setEmail("");
-    turnstileRef.current?.reset();
   };
 
   // ── Google OAuth ─────────────────────────────────────────── //
@@ -269,24 +260,8 @@ export default function Login() {
     if (spwd !== cpwd) { setMsg({kind:"err", text:"Passwords don't match."}); return; }
     if (spwd.length < 8) { setMsg({kind:"err", text:"Password must be at least 8 characters."}); return; }
     if (!consent) { setMsg({kind:"err", text:"Please accept the Privacy Policy."}); return; }
-    if (TURNSTILE_KEY && !captchaToken) { setMsg({kind:"err", text:"Please complete the CAPTCHA."}); return; }
     setBusy(true); setMsg(null);
     try {
-      // Verify captcha on our own backend (not via Supabase)
-      if (TURNSTILE_KEY && captchaToken) {
-        const base = import.meta.env.VITE_API_URL ?? "/api";
-        const vRes = await fetch(`${base}/account/verify-captcha`, {
-          method:"POST",
-          headers:{"Content-Type":"application/json"},
-          body: JSON.stringify({token: captchaToken}),
-        });
-        const vData = await vRes.json();
-        if (!vData.success) {
-          setMsg({kind:"err", text:"CAPTCHA verification failed. Please try again."});
-          turnstileRef.current?.reset(); setCaptchaToken(null);
-          return;
-        }
-      }
       const {error} = await supabase.auth.signUp({
         email, password: spwd,
         options: {
@@ -298,13 +273,12 @@ export default function Login() {
       setMsg({kind:"ok", text:"Account created! Check your inbox to confirm your email, then sign in."});
     } catch(err:any) {
       setMsg({kind:"err", text:err?.message ?? "Sign-up failed."});
-      turnstileRef.current?.reset(); setCaptchaToken(null);
     } finally {
       setBusy(false);
     }
   };
 
-  // ── Password reset — no CAPTCHA needed ──────────────────── //
+  // ── Password reset ──────────────────── //
   const onReset = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true); setMsg(null);
@@ -373,19 +347,6 @@ export default function Login() {
           value={cpwd} onChange={e=>setCpwd(e.target.value)}/>
         {cpwd && spwd !== cpwd && (
           <div style={{fontSize:"0.72rem", color:"#ff8080", marginTop:-4}}>Passwords don't match</div>
-        )}
-
-        {/* CAPTCHA */}
-        {TURNSTILE_KEY && (
-          <div style={{marginTop:4}}>
-            <Turnstile
-              ref={turnstileRef}
-              siteKey={TURNSTILE_KEY}
-              onSuccess={(token: string)=>setCaptchaToken(token)}
-              onExpire={()=>setCaptchaToken(null)}
-              options={{theme:"dark", size:"normal"}}
-            />
-          </div>
         )}
 
         {/* Consent */}

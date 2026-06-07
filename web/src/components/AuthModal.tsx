@@ -1,12 +1,9 @@
-import { FormEvent, useRef, useState } from "react";
+import { FormEvent, useState } from "react";
 import { Link } from "react-router-dom";
 import { X } from "lucide-react";
-import { Turnstile, type TurnstileInstance } from "@marsidev/react-turnstile";
 import { supabase } from "../lib/supabase";
 
 type Mode = "signin" | "signup" | "reset";
-
-const TURNSTILE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY ?? "";
 
 interface Props {
   open: boolean;
@@ -31,10 +28,8 @@ export default function AuthModal({ open, onClose, defaultMode = "signin" }: Pro
   const [spwd, setSpwd]         = useState("");
   const [cpwd, setCpwd]         = useState("");
   const [consent, setConsent]   = useState(false);
-  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
   const [busy, setBusy]         = useState(false);
   const [msg, setMsg]           = useState<{ kind: "err" | "ok"; text: string } | null>(null);
-  const turnstileRef = useRef<TurnstileInstance>(null);
 
   if (!open) return null;
 
@@ -42,8 +37,6 @@ export default function AuthModal({ open, onClose, defaultMode = "signin" }: Pro
     setMode(m); setMsg(null);
     setPassword(""); setSpwd(""); setCpwd("");
     setFirstName(""); setLastName(""); setConsent(false);
-    setCaptchaToken(null);
-    turnstileRef.current?.reset();
   }
 
   async function onGoogle() {
@@ -76,22 +69,8 @@ export default function AuthModal({ open, onClose, defaultMode = "signin" }: Pro
     if (spwd !== cpwd) { setMsg({ kind: "err", text: "Passwords don't match." }); return; }
     if (spwd.length < 8) { setMsg({ kind: "err", text: "Password must be at least 8 characters." }); return; }
     if (!consent) { setMsg({ kind: "err", text: "Please accept the Privacy Policy." }); return; }
-    if (TURNSTILE_KEY && !captchaToken) { setMsg({ kind: "err", text: "Please complete the CAPTCHA." }); return; }
     setBusy(true); setMsg(null);
     try {
-      if (TURNSTILE_KEY && captchaToken) {
-        const base = import.meta.env.VITE_API_URL ?? "/api";
-        const vRes = await fetch(`${base}/account/verify-captcha`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ token: captchaToken }),
-        });
-        const vData = await vRes.json();
-        if (!vData.success) {
-          setMsg({ kind: "err", text: "CAPTCHA verification failed. Please try again." });
-          turnstileRef.current?.reset(); setCaptchaToken(null); return;
-        }
-      }
       const { error } = await supabase.auth.signUp({
         email, password: spwd,
         options: {
@@ -103,7 +82,6 @@ export default function AuthModal({ open, onClose, defaultMode = "signin" }: Pro
       setMsg({ kind: "ok", text: "Account created! Check your inbox to confirm your email, then sign in." });
     } catch (err: any) {
       setMsg({ kind: "err", text: err?.message ?? "Sign-up failed." });
-      turnstileRef.current?.reset(); setCaptchaToken(null);
     } finally { setBusy(false); }
   }
 
@@ -275,12 +253,6 @@ export default function AuthModal({ open, onClose, defaultMode = "signin" }: Pro
                   onChange={(e) => setCpwd(e.target.value)} className={inputCls} />
                 {cpwd && spwd !== cpwd && <p className="text-xs text-red-400 mt-1">Passwords don't match</p>}
               </div>
-              {TURNSTILE_KEY && (
-                <Turnstile ref={turnstileRef} siteKey={TURNSTILE_KEY}
-                  onSuccess={(t: string) => setCaptchaToken(t)}
-                  onExpire={() => setCaptchaToken(null)}
-                  options={{ theme: "dark", size: "normal" }} />
-              )}
               <label className="flex items-start gap-2.5 cursor-pointer">
                 <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)}
                   className="mt-1 shrink-0 accent-[#d4a853]" />
