@@ -137,6 +137,25 @@ def test_cashflow_summary_excludes_splitwise_keeps_cash(clean_db, make_user, adm
     assert full_cur.get("Food") == 115
 
 
+def test_sweep_enumeration_works_under_rls(clean_db, make_user, admin_engine, runtime_engine):
+    """
+    Regression for the cron bug (migration 014): the scheduled sweep enumerates
+    connection owners with NO app.user_id, under the NOBYPASSRLS runtime role.
+    connector_due_user_ids (SECURITY DEFINER) must still return the owner.
+    """
+    uid = make_user()
+    with user_conn(admin_engine, uid) as conn:
+        connection_repo.create_connection(
+            conn, user_id=uid, provider="splitwise",
+            credentials={"api_key": "x"}, status="active",
+        )
+    # Sweep path: low-priv runtime role, no app.user_id set.
+    with runtime_engine.connect() as conn:
+        with conn.begin():
+            ids = connection_repo.list_due_user_ids(conn)
+    assert uid in ids, "sweep must see the connection owner across RLS"
+
+
 def test_month_isolation_filter(clean_db, make_user, admin_engine):
     """Mimic the Overview month filter: restricting to CUR excludes PRIOR rows."""
     uid = make_user()

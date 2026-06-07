@@ -186,14 +186,17 @@ def set_status(conn, user_id: str, connection_id: str, status: str) -> bool:
 def list_due_user_ids(conn, statuses: tuple[str, ...] = ("active",)) -> list[str]:
     """
     Distinct user_ids that own at least one connection in `statuses`, for the
-    global scheduled sweep. Runs on a non-RLS-scoped (pipeline/owner) connection
-    so it sees across users; the per-user sync that follows re-enters with RLS.
+    global scheduled sweep. The runtime app role is NOBYPASSRLS, so a plain
+    SELECT here (no app.user_id set) returns nothing — instead we call the
+    SECURITY DEFINER `connector_due_user_ids` (migration 014), which enumerates
+    owners across users without exposing row data. The per-user sync that
+    follows re-enters with RLS via get_conn(user_id).
     """
     rows = conn.execute(
-        text("SELECT DISTINCT user_id FROM connections WHERE status = ANY(:st)"),
+        text("SELECT * FROM connector_due_user_ids(CAST(:st AS text[]))"),
         {"st": list(statuses)},
     ).fetchall()
-    return [str(r.user_id) for r in rows]
+    return [str(r[0]) for r in rows]
 
 
 def delete_connection(conn, user_id: str, connection_id: str) -> bool:
