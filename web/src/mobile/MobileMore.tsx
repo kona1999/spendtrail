@@ -12,6 +12,7 @@ import {
   Bot,
   ShieldCheck,
   Plug,
+  BellRing,
   ChevronRight,
   LogOut,
   type LucideIcon,
@@ -23,6 +24,7 @@ import { getCurrencySymbol, setCurrencySymbol } from "../lib/format";
 type Item = { key: string; Icon: LucideIcon; label: string; desc: string };
 
 const ITEMS: Item[] = [
+  { key: "actions",  Icon: BellRing,       label: "Action Items",         desc: "Credit card due dates & payments"     },
   { key: "tx",       Icon: Receipt,        label: "Transactions",         desc: "Browse & search all transactions"     },
   { key: "budget",   Icon: Target,         label: "Budget",               desc: "Budget vs actual by category"         },
   { key: "503020",   Icon: Scale,          label: "50/30/20",             desc: "Needs, wants & savings split"         },

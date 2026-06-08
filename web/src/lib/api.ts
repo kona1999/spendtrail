@@ -388,6 +388,23 @@ export async function fetchNetWorth(): Promise<NetWorth> {
   return data;
 }
 
+// ── Card accounts ─────────────────────────────────────────────────────
+export type CardAccount = {
+  bank: string;
+  nickname: string | null;
+  credit_limit: number | null;
+  statement_balance: number | null;
+  min_payment: number | null;
+  payment_due_date: string | null; // "YYYY-MM-DD"
+  available_credit: number | null;
+  statement_month: string | null;
+};
+
+export async function fetchCardAccounts(): Promise<CardAccount[]> {
+  const { data } = await api.get<CardAccount[]>("/card-accounts");
+  return data;
+}
+
 // ── Exports ───────────────────────────────────────────────────────────
 // Downloads stream through axios as a blob so the Authorization header is
 // attached (a plain <a href> would skip the JWT interceptor).

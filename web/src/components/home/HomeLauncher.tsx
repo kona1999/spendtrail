@@ -24,6 +24,7 @@ import {
   TrendingUp,
   TrendingDown,
   Wallet,
+  BellRing,
   type LucideIcon,
 } from "lucide-react";
 import { useGold } from "../../hooks/useGold";
@@ -44,6 +45,7 @@ const CORE_PANELS: Panel[] = [
 
 // Reports & insights — the remaining sections.
 const MORE_PANELS: Panel[] = [
+  { key: "actions", Icon: BellRing, title: "Action Items", desc: "Credit card due dates & payments" },
   { key: "money", Icon: Landmark, title: "Accounts & Net Worth", desc: "Balances, debts, alerts & exports" },
   { key: "income", Icon: ArrowRightLeft, title: "Income vs Expenses", desc: "Earnings against spending over time" },
   { key: "cashflow", Icon: Waves, title: "Cash Flow", desc: "Where your money flows each month" },

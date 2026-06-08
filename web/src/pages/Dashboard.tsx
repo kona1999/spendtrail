@@ -23,6 +23,7 @@ import HomeTab from "../tabs/HomeTab";
 import ManualTab from "../tabs/ManualTab";
 import AskAITab from "../tabs/AskAITab";
 import PrivacyDataTab from "../tabs/PrivacyDataTab";
+import ActionItemsTab from "../tabs/ActionItemsTab";
 import Brand from "../components/Brand";
 import {
   ArrowLeft,
@@ -40,6 +41,7 @@ import {
   Trophy,
   Bot,
   ShieldCheck,
+  BellRing,
   type LucideIcon,
 } from "lucide-react";
 
@@ -60,6 +62,7 @@ const SECTION_META: Record<string, { Icon: LucideIcon; label: string }> = {
   goals: { Icon: Trophy, label: "Goals" },
   ai: { Icon: Bot, label: "Ask AI" },
   privacy: { Icon: ShieldCheck, label: "Privacy & Data" },
+  actions: { Icon: BellRing, label: "Action Items" },
 };
 
 // Sections whose data is filtered by the month selector.
@@ -186,6 +189,7 @@ export default function Dashboard() {
         {active === "goals" && <GoalsTab />}
         {active === "ai" && <AskAITab />}
         {active === "privacy" && <PrivacyDataTab />}
+        {active === "actions" && <ActionItemsTab />}
       </main>
     </div>
   );
