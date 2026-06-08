@@ -37,6 +37,7 @@ from pipeline.analytics import classify_503020, detect_recurring_expenses
 from pipeline.health_score import compute_health_score
 from database.connection import get_conn
 from database.repos import transaction_repo
+from database.repos import card_repo
 
 logger = logging.getLogger(__name__)
 
@@ -706,9 +707,9 @@ st.markdown("---")
 # ------------------------------------------------------------------ #
 #  TABS                                                                #
 # ------------------------------------------------------------------ #
-tab_overview, tab_income, tab_budget, tab_503020, tab_cashflow, tab_subs, tab_transactions, tab_health, tab_goals = st.tabs([
+tab_overview, tab_income, tab_budget, tab_503020, tab_cashflow, tab_subs, tab_transactions, tab_health, tab_goals, tab_actions = st.tabs([
     "📊 Overview", "💰 Income vs Expenditure", "🎯 Budget vs Actual",
-    "📐 50/30/20", "💧 Cash Flow", "🔁 Subscriptions", "🔍 Transactions", "🏥 Health Score", "🎯 Goals",
+    "📐 50/30/20", "💧 Cash Flow", "🔁 Subscriptions", "🔍 Transactions", "🏥 Health Score", "🎯 Goals", "📋 Action Items",
 ])
 
 # ================================================================== #
@@ -2061,6 +2062,227 @@ with tab_goals:
                     if st.button("🗑", key=f"gl_del_sv_{_sp['id']}", help="Delete"):
                         _gl_delete(_analytics_uid, _sp["id"])
                         st.rerun()
+
+
+# ================================================================== #
+#  TAB 10 — ACTION ITEMS                                              #
+# ================================================================== #
+with tab_actions:
+    from datetime import date as _ai_date
+
+    _BANK_ICONS = {
+        "amex": ("💳", "American Express"),
+        "discover": ("💳", "Discover"),
+        "capital_one": ("💳", "Capital One"),
+        "bofa_cc": ("💳", "Bank of America CC"),
+        "chase": ("💳", "Chase"),
+        "citi": ("💳", "Citi"),
+        "zolve": ("💳", "Zolve"),
+        "bofa": ("🏦", "Bank of America"),
+        "hdfc": ("🏦", "HDFC Bank"),
+        "icici": ("🏦", "ICICI Bank"),
+        "sbi": ("💳", "SBI Card"),
+    }
+
+    st.subheader("📋 Action Items — Credit Card Payments")
+    st.caption("Due dates, minimum payments, and full balances for all your credit cards.")
+
+    with get_conn(_analytics_uid) as _ai_conn:
+        _ai_cards = card_repo.get_card_accounts(_ai_conn, _analytics_uid)
+
+    _ai_today = _ai_date.today()
+
+    # Filter to credit cards only (exclude checking/savings which don't have payments)
+    _ai_cc = [
+        c for c in _ai_cards
+        if c["bank"] not in ("bofa", "hdfc", "icici")
+        and (c["statement_balance"] is not None or c["payment_due_date"] is not None)
+    ]
+
+    if not _ai_cc:
+        st.info("No credit card payment data found. Upload a credit card statement (Amex, Chase, Discover, Capital One, etc.) to see your action items here.")
+    else:
+        _ai_total_min = sum(c["min_payment"] or 0 for c in _ai_cc)
+        _ai_total_bal = sum(c["statement_balance"] or 0 for c in _ai_cc)
+        _ai_unpaid    = [
+            c for c in _ai_cc
+            if c["payment_due_date"]
+            and ((c["statement_balance"] or 0) > 0 or (c["min_payment"] or 0) > 0)
+        ]
+        _ai_next_due  = min((c["payment_due_date"] for c in _ai_unpaid), default=None)
+        _ai_days_left = (_ai_next_due - _ai_today).days if _ai_next_due else None
+        _ai_due_clr   = (
+            "#ff4d6d" if _ai_days_left is not None and _ai_days_left <= 5 else
+            "#ffb000" if _ai_days_left is not None and _ai_days_left <= 14 else
+            "#00d68f"
+        )
+
+        # ── Summary metrics ─────────────────────────────────────────── #
+        _ai_m1, _ai_m2, _ai_m3, _ai_m4 = st.columns(4)
+        with _ai_m1:
+            st.metric("💳 Cards", str(len(_ai_cc)))
+        with _ai_m2:
+            st.metric("📅 Next Due", _ai_next_due.strftime("%b %d") if _ai_next_due else "All paid")
+        with _ai_m3:
+            st.metric("⚡ Min Total", _fmt(_ai_total_min))
+        with _ai_m4:
+            st.metric("💰 Full Pay Total", _fmt(_ai_total_bal))
+
+        st.markdown("---")
+
+        # ── Per-card action rows ─────────────────────────────────────── #
+        for _ai_c in _ai_cc:
+            _ai_bank    = _ai_c["bank"]
+            _ai_icon, _ai_name = _BANK_ICONS.get(_ai_bank, ("💳", _ai_bank.replace("_", " ").title()))
+            _ai_bal     = _ai_c["statement_balance"]
+            _ai_min     = _ai_c["min_payment"]
+            _ai_cl      = _ai_c["credit_limit"]
+            _ai_due     = _ai_c["payment_due_date"]
+            _ai_avail   = _ai_c["available_credit"]
+            _ai_stmt_mo = _ai_c["statement_month"] or ""
+
+            # ── Urgency / due date text ────────────────────────────── #
+            _nothing_owed = (_ai_bal is None or _ai_bal == 0) and (_ai_min is None or _ai_min == 0)
+            if _nothing_owed:
+                _ai_due_text = "Paid ✓"
+                _ai_due_c    = "#00d68f"
+                _ai_days_str = ""
+            elif _ai_due:
+                _ai_days = (_ai_due - _ai_today).days
+                if _ai_days < 0:
+                    _ai_due_text = f"Overdue by {abs(_ai_days)}d"
+                    _ai_due_c    = "#ff4d6d"
+                    _ai_days_str = f"{_ai_due.strftime('%b %d, %Y')}"
+                elif _ai_days == 0:
+                    _ai_due_text = "Due TODAY"
+                    _ai_due_c    = "#ff4d6d"
+                    _ai_days_str = "Pay now!"
+                elif _ai_days <= 5:
+                    _ai_due_text = f"Due in {_ai_days}d"
+                    _ai_due_c    = "#ff4d6d"
+                    _ai_days_str = _ai_due.strftime("%b %d, %Y")
+                elif _ai_days <= 14:
+                    _ai_due_text = f"Due in {_ai_days}d"
+                    _ai_due_c    = "#ffb000"
+                    _ai_days_str = _ai_due.strftime("%b %d, %Y")
+                else:
+                    _ai_due_text = _ai_due.strftime("%b %d")
+                    _ai_due_c    = "#00d68f"
+                    _ai_days_str = _ai_due.strftime("%b %d, %Y")
+            else:
+                _ai_due_text = "Due date unknown"
+                _ai_due_c    = _t.get("t35", "#888")
+                _ai_days_str = ""
+
+            # ── Utilization bar ────────────────────────────────────── #
+            if _ai_cl and _ai_cl > 0 and _ai_bal is not None:
+                _ai_util  = min(_ai_bal / _ai_cl * 100, 100)
+                _ai_bar_c = "#00d68f" if _ai_util < 30 else "#ffb000" if _ai_util < 70 else "#ff4d6d"
+                _ai_util_lbl = f"{_ai_util:.0f}%"
+                _ai_bar_html = (
+                    f"<div style='background:{_t['t06']};border-radius:6px;height:6px;"
+                    f"overflow:hidden;margin:10px 0 2px'>"
+                    f"<div style='background:{_ai_bar_c};height:100%;width:{_ai_util:.1f}%;"
+                    f"border-radius:6px;transition:width .4s'></div></div>"
+                )
+            else:
+                _ai_util     = None
+                _ai_bar_c    = _t.get("ac25", "#7c6aff")
+                _ai_util_lbl = "—"
+                _ai_bar_html = ""
+
+            _ai_bal_str   = _fmt(_ai_bal)   if _ai_bal  is not None else "—"
+            _ai_min_str   = _fmt(_ai_min)   if _ai_min  is not None else "—"
+            _ai_cl_str    = f"{_sym}{_ai_cl:,.0f}" if _ai_cl else "—"
+            _ai_avail_str = _fmt(_ai_avail) if _ai_avail is not None else "—"
+
+            # savings if paying full balance vs min
+            if _ai_bal is not None and _ai_min is not None and _ai_bal > 0 and _ai_min < _ai_bal:
+                _ai_save_html = (
+                    f"<span style='color:#00d68f;font-size:0.7rem'>"
+                    f"Save {_fmt(_ai_bal - _ai_min)} in interest by paying in full</span>"
+                )
+            else:
+                _ai_save_html = ""
+
+            st.markdown(
+                f"""
+                <div style="background:{_t['t025']};border:1px solid {_ai_due_c}44;
+                            border-radius:16px;padding:20px 24px;margin-bottom:12px">
+                  <!-- Header row -->
+                  <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:4px">
+                    <div style="display:flex;align-items:center;gap:10px">
+                      <span style="font-size:1.5rem">{_ai_icon}</span>
+                      <div>
+                        <div style="font-weight:700;color:{_t['t']};font-size:1rem">{_ai_name}</div>
+                        <div style="font-size:0.72rem;color:{_t['t35']};margin-top:2px">
+                          {_ai_stmt_mo} statement &nbsp;·&nbsp; Limit: {_ai_cl_str}
+                        </div>
+                      </div>
+                    </div>
+                    <div style="text-align:right">
+                      <div style="background:{_ai_due_c}22;color:{_ai_due_c};border:1px solid {_ai_due_c}55;
+                                  border-radius:999px;padding:5px 14px;font-size:0.73rem;
+                                  font-weight:700;display:inline-block">
+                        {_ai_due_text}
+                      </div>
+                      {f'<div style="font-size:0.7rem;color:{_t["t35"]};margin-top:4px;text-align:right">{_ai_days_str}</div>' if _ai_days_str else ''}
+                    </div>
+                  </div>
+                  {_ai_bar_html}
+                  <!-- Payment amounts row -->
+                  <div style="display:flex;gap:0;margin-top:14px;border-top:1px solid {_t['t06']};padding-top:14px">
+                    <div style="flex:1;text-align:center;border-right:1px solid {_t['t06']}">
+                      <div style="font-size:0.65rem;color:{_t['t35']};letter-spacing:0.12em;
+                                   text-transform:uppercase;margin-bottom:5px">Minimum Due</div>
+                      <div style="font-size:1.25rem;font-weight:800;color:#ffb000;
+                                   font-feature-settings:'tnum'">{_ai_min_str}</div>
+                    </div>
+                    <div style="flex:1;text-align:center;border-right:1px solid {_t['t06']}">
+                      <div style="font-size:0.65rem;color:{_t['t35']};letter-spacing:0.12em;
+                                   text-transform:uppercase;margin-bottom:5px">Full Balance</div>
+                      <div style="font-size:1.25rem;font-weight:800;color:{_t['t']};
+                                   font-feature-settings:'tnum'">{_ai_bal_str}</div>
+                    </div>
+                    <div style="flex:1;text-align:center">
+                      <div style="font-size:0.65rem;color:{_t['t35']};letter-spacing:0.12em;
+                                   text-transform:uppercase;margin-bottom:5px">Available Credit</div>
+                      <div style="font-size:1.25rem;font-weight:800;color:#00d68f;
+                                   font-feature-settings:'tnum'">{_ai_avail_str}</div>
+                    </div>
+                  </div>
+                  {f'<div style="margin-top:10px;padding-top:8px;border-top:1px solid {_t["t06"]};text-align:center">{_ai_save_html}</div>' if _ai_save_html else ''}
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
+        # ── Payment calendar summary ─────────────────────────────────── #
+        _ai_with_dates = [c for c in _ai_cc if c["payment_due_date"] and not (
+            (c["statement_balance"] or 0) == 0 and (c["min_payment"] or 0) == 0
+        )]
+        if len(_ai_with_dates) > 1:
+            st.markdown("#### 📅 Payment Schedule")
+            for _ai_c in sorted(_ai_with_dates, key=lambda x: x["payment_due_date"]):
+                _ai_icon2, _ai_name2 = _BANK_ICONS.get(_ai_c["bank"], ("💳", _ai_c["bank"].replace("_", " ").title()))
+                _ai_d = _ai_c["payment_due_date"]
+                _ai_days2 = (_ai_d - _ai_today).days
+                _ai_clr2  = "#ff4d6d" if _ai_days2 <= 5 else "#ffb000" if _ai_days2 <= 14 else "#00d68f"
+                _ai_bal2  = _fmt(_ai_c["statement_balance"]) if _ai_c["statement_balance"] else "—"
+                _ai_min2  = _fmt(_ai_c["min_payment"]) if _ai_c["min_payment"] else "—"
+                st.markdown(
+                    f"<div style='display:flex;align-items:center;gap:12px;padding:8px 12px;"
+                    f"margin-bottom:6px;background:{_t['t025']};border-radius:10px;"
+                    f"border-left:3px solid {_ai_clr2}'>"
+                    f"<span style='font-size:1.1rem'>{_ai_icon2}</span>"
+                    f"<span style='flex:1;font-weight:600;color:{_t['t']}'>{_ai_name2}</span>"
+                    f"<span style='color:{_ai_clr2};font-weight:700;min-width:90px'>"
+                    f"{_ai_d.strftime('%b %d, %Y')}</span>"
+                    f"<span style='color:{_t['t35']};font-size:0.8rem;min-width:60px'>Min: {_ai_min2}</span>"
+                    f"<span style='color:{_t['t']};font-weight:700;min-width:80px'>Full: {_ai_bal2}</span>"
+                    f"</div>",
+                    unsafe_allow_html=True,
+                )
 
 
 # ------------------------------------------------------------------ #
