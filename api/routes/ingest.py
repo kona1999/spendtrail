@@ -51,9 +51,10 @@ async def ingest_pdf(
     use_azure: bool = Query(True),
     user_id: str = Depends(current_user_id),
 ) -> IngestResponse:
-    """Run the full Bronze→Silver→Gold pipeline on the uploaded PDF."""
-    if not file.filename or not file.filename.lower().endswith(".pdf"):
-        raise APIError(status.HTTP_400_BAD_REQUEST, "Only PDF uploads are supported", code="bad_file_type")
+    """Run the full Bronze→Silver→Gold pipeline on the uploaded PDF or CSV."""
+    ALLOWED_EXTENSIONS = (".pdf", ".csv")
+    if not file.filename or not any(file.filename.lower().endswith(ext) for ext in ALLOWED_EXTENSIONS):
+        raise APIError(status.HTTP_400_BAD_REQUEST, "Only PDF or CSV uploads are supported", code="bad_file_type")
 
     # Free-plan upload cap (T037). Pro is unlimited.
     with get_conn(user_id) as conn:

@@ -50,10 +50,10 @@ export default function UploadTab() {
   }, [uploads]);
 
   async function handleFile(file: File, overwrite = false) {
-    if (!file.name.toLowerCase().endsWith(".pdf")) {
+    const name = file.name.toLowerCase();
+    if (!name.endsWith(".pdf") && !name.endsWith(".csv")) {
       ingest.reset();
-      // Surface a client-side message via lastResult-less error path.
-      window.alert("Only PDF files are supported.");
+      window.alert("Only PDF or CSV files are supported. For Apple Card, export a CSV from the Wallet app.");
       return;
     }
     setLastResult(null);
@@ -133,7 +133,7 @@ export default function UploadTab() {
             {ingest.isPending ? (
               <span>Processing statement...</span>
             ) : (
-              <span>Drop a PDF here</span>
+              <span>Drop a PDF or Apple Card CSV here</span>
             )}
           </div>
           <div className="mt-1 text-sm text-muted">or use the upload action above</div>
@@ -154,7 +154,7 @@ export default function UploadTab() {
             ref={inputRef}
             id="pdf-upload"
             type="file"
-            accept="application/pdf,.pdf"
+            accept="application/pdf,.pdf,.csv,text/csv"
             className="hidden"
             onChange={onPick}
           />

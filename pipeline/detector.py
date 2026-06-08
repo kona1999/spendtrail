@@ -22,8 +22,17 @@ def load_bank_config() -> dict:
 
 
 def detect_bank(pdf_path: str) -> str:
-    """Scan first 2 pages for known bank keywords. Returns the bank key
-    or 'unknown' if no keyword matched."""
+    """Detect bank from file. Handles CSV (Apple Card) and PDF formats.
+    Returns the bank key or 'unknown' if no keyword matched."""
+    # CSV path — check for Apple Card headers before touching PDF machinery
+    if str(pdf_path).lower().endswith(".csv"):
+        from pipeline.parsers.apple_card_parser import is_apple_card_csv
+        if is_apple_card_csv(pdf_path):
+            logger.info("Detected bank: Apple Card (key=apple_card) [CSV]")
+            return "apple_card"
+        logger.warning(f"Unrecognised CSV format: {pdf_path}. Using generic parser.")
+        return "unknown"
+
     config = load_bank_config()
     text   = _extract_text_sample(pdf_path).lower()
 
@@ -50,14 +59,21 @@ def get_parser(bank_key: str):
     from pipeline.parsers.amex_parser         import AmexParser
     from pipeline.parsers.hdfc_parser         import HdfcParser
     from pipeline.parsers.capital_one_parser  import CapitalOneParser
+    from pipeline.parsers.apple_card_parser   import AppleCardParser
     from pipeline.parsers.configurable_parser import ConfigurableParser
     from pipeline.parsers.generic_parser      import GenericParser
 
     DEDICATED_PARSERS = {
-        "AmexParser":      AmexParser,
-        "HdfcParser":      HdfcParser,
+        "AmexParser":       AmexParser,
+        "HdfcParser":       HdfcParser,
         "CapitalOneParser": CapitalOneParser,
+        "AppleCardParser":  AppleCardParser,
     }
+
+    # Apple Card is CSV-based — handle before YAML config lookup
+    if bank_key == "apple_card":
+        logger.info("Using parser: AppleCardParser")
+        return AppleCardParser()
 
     cfg = load_bank_config()
     bank_info = cfg["banks"].get(bank_key)
