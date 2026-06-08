@@ -194,9 +194,10 @@ class _FakeClient:
         return self._friends
 
 
-def test_sync_builds_transactions_and_balances():
+def test_sync_returns_balances_only():
+    # Splitwise sync emits balances only, never transactions (net-worth view).
     fake = _FakeClient(
-        expenses=[_expense(), _expense(id=101, payment=True)],   # 2nd is a settlement → skipped
+        expenses=[],
         friends=[{"id": 9, "first_name": "Bob", "balance": [{"currency_code": "USD", "amount": "-12.5"}]}],
     )
     c = splitwise.SplitwiseConnector()
@@ -205,18 +206,18 @@ def test_sync_builds_transactions_and_balances():
         result = c.sync("u1", cursor="2026-05-01T00:00:00+00:00")
 
     result.validate()
-    assert len(result.transactions) == 1           # payment skipped
-    assert result.transactions[0].amount == 20.0
+    assert result.transactions == []               # intentionally no transactions
     assert len(result.balances) == 1
     assert result.balances[0].kind is BalanceKind.LIABILITY
     assert result.cursor is not None               # advances watermark
-    assert fake.updated_after == "2026-05-01T00:00:00+00:00"   # cursor passed through
 
 
-def test_sync_first_run_passes_no_updated_after():
+def test_sync_empty_friends_returns_no_balances():
     fake = _FakeClient(expenses=[], friends=[])
     c = splitwise.SplitwiseConnector()
     c.authenticate({"api_key": "k"})
     with patch.object(splitwise, "make_client", return_value=fake):
-        c.sync("u1", cursor=None)
-    assert fake.updated_after is None
+        result = c.sync("u1", cursor=None)
+    assert result.transactions == []
+    assert result.balances == []
+    assert result.cursor is not None
