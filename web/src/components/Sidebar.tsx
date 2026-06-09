@@ -3,7 +3,7 @@ import {
   LayoutDashboard, Upload, Receipt, PencilLine,
   BarChart3, Target, Trophy, Bot,
   ArrowRightLeft, Scale, Waves, Repeat,
-  HeartPulse, Landmark, ShieldCheck, FileText, Plug,
+  HeartPulse, Landmark, ShieldCheck, FileText, Plug, BellRing,
   type LucideIcon,
 } from "lucide-react";
 import Brand from "./Brand";
@@ -23,6 +23,7 @@ const SECTIONS: { heading?: string; items: NavItem[] }[] = [
       { to: "/dashboard/transactions", Icon: Receipt,         label: "Transactions"       },
       { to: "/dashboard/manual",       Icon: PencilLine,      label: "Manual Entry"       },
       { to: "/dashboard/connections",  Icon: Plug,            label: "Connections"        },
+      { to: "/dashboard/actions",     Icon: BellRing,        label: "Action Items"       },
     ],
   },
   {
