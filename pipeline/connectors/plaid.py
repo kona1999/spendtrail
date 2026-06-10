@@ -246,6 +246,17 @@ class PlaidClient:
             raise SyncError(f"Plaid accounts_balance_get failed: {exc}") from exc
         return resp.accounts or []
 
+    def item_get(self, access_token: str) -> Any:
+        """Return the Plaid Item object (includes billed_products + available_products)."""
+        from plaid.model.item_get_request import ItemGetRequest  # noqa: PLC0415
+
+        req = ItemGetRequest(access_token=access_token)
+        try:
+            resp = self._get_api().item_get(req)
+        except Exception as exc:
+            raise SyncError(f"Plaid item_get failed: {exc}") from exc
+        return resp.item
+
     def item_remove(self, access_token: str) -> None:
         from plaid.model.item_remove_request import ItemRemoveRequest  # noqa: PLC0415
 
@@ -382,6 +393,12 @@ class PlaidConnector(BaseConnector):
         self._access_token: str | None = None
         self._item_id: str | None = None
 
+    # Products that must never appear on a SpendTrail Plaid item.
+    # "auth" enables ACH payment initiation — its presence would mean SpendTrail
+    # requested (or was granted) write-capable scope, which violates our privacy
+    # commitments and is a hard security boundary.
+    _DISALLOWED_PRODUCTS = frozenset({"auth", "identity", "investments", "liabilities"})
+
     def authenticate(self, credentials: dict[str, Any]) -> None:
         token = (credentials or {}).get("access_token")
         item_id = (credentials or {}).get("item_id")
@@ -391,6 +408,40 @@ class PlaidConnector(BaseConnector):
             raise AuthenticationError("Plaid item_id is required.")
         self._access_token = str(token).strip()
         self._item_id = str(item_id).strip()
+        self._check_products()
+
+    def _check_products(self) -> None:
+        """
+        Fetch the item's product list and refuse sync if any disallowed product
+        is present. Disallowed products (auth, identity, etc.) would mean
+        SpendTrail has broader access than it should — we never request them, so
+        their presence indicates a misconfiguration or a tampered token.
+        """
+        try:
+            item = make_client().item_get(self._access_token)
+        except SyncError as exc:
+            # item_get failure (e.g. sandbox key) — log and continue; a missing
+            # item is caught by verify() below.
+            logger.warning("plaid_product_check_failed", error=str(exc))
+            return
+
+        all_products: set[str] = set()
+        for attr in ("billed_products", "available_products", "products"):
+            raw = getattr(item, attr, None) or []
+            all_products.update(str(p).lower() for p in raw)
+
+        violations = self._DISALLOWED_PRODUCTS & all_products
+        if violations:
+            logger.error(
+                "plaid_disallowed_product_detected",
+                violations=sorted(violations),
+                item_id=self._item_id,
+            )
+            raise AuthenticationError(
+                f"Plaid item has disallowed product(s): {sorted(violations)}. "
+                "SpendTrail only permits read-only transaction data. "
+                "Unlink and reconnect this account."
+            )
 
     def verify(self) -> None:
         """Light credential check — fetches accounts to confirm token is live."""

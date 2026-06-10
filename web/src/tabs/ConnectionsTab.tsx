@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import {
   AlertCircle,
   Bitcoin,
+  Building2,
   CheckCircle2,
   Clock3,
   Plus,
@@ -25,6 +26,7 @@ import {
   useSyncAll,
   useSyncConnection,
 } from "../hooks/useConnections";
+import PlaidLink from "../components/PlaidLink";
 
 type FieldDef = {
   key: string;
@@ -36,6 +38,11 @@ type FieldDef = {
 };
 
 const PROVIDER_META: Record<string, { label: string; Icon: LucideIcon; fields: FieldDef[] }> = {
+  plaid_bank: {
+    label: "Bank account",
+    Icon: Building2,
+    fields: [],
+  },
   crypto_wallet: {
     label: "Crypto wallet",
     Icon: Wallet,
@@ -67,6 +74,7 @@ const STATUS_META: Record<string, { tint: string; label: string; Icon: LucideIco
   active: { tint: "#2ecc71", label: "Active", Icon: CheckCircle2 },
   paused: { tint: "#f39c12", label: "Paused", Icon: Clock3 },
   error: { tint: "#e74c3c", label: "Needs attention", Icon: AlertCircle },
+  pending_expiration: { tint: "#f39c12", label: "Session expiring", Icon: Clock3 },
   revoked: { tint: "#8b949e", label: "Revoked", Icon: AlertCircle },
 };
 
@@ -268,6 +276,8 @@ function ProGate() {
   );
 }
 
+type AddMode = "none" | "plaid" | "other";
+
 export default function ConnectionsTab() {
   const planQ = usePlan();
   const isPro = planQ.data?.plan === "pro";
@@ -277,13 +287,15 @@ export default function ConnectionsTab() {
   const deleteMut = useDeleteConnection();
   const syncMut = useSyncConnection();
   const syncAllMut = useSyncAll();
-  const [adding, setAdding] = useState(false);
+  const [addMode, setAddMode] = useState<AddMode>("none");
 
   if (planQ.isLoading) return <div className="panel text-muted">Loading…</div>;
   if (!isPro) return <ProGate />;
 
   const connections = q.data?.connections ?? [];
-  const providers = q.data?.providers ?? Object.keys(PROVIDER_META);
+  const providers = (q.data?.providers ?? Object.keys(PROVIDER_META)).filter(
+    (p) => p !== "plaid_bank",
+  );
   const activeCount = connections.filter((c) => c.status === "active").length;
   const errorCount = connections.filter((c) => c.status === "error").length;
   const lastSynced = connections
@@ -304,7 +316,7 @@ export default function ConnectionsTab() {
             <h2 className="mt-1 text-xl font-semibold">Connections</h2>
             <p className="mt-1 text-sm text-muted">Linked providers sync shared expenses and balances into SpendTrail.</p>
           </div>
-          <div className="ml-auto flex shrink-0 gap-2">
+          <div className="ml-auto flex shrink-0 flex-wrap gap-2">
             {connections.length > 0 && (
               <button
                 onClick={() => syncAllMut.mutate()}
@@ -315,9 +327,19 @@ export default function ConnectionsTab() {
                 {syncAllMut.isPending ? "Syncing..." : "Sync all"}
               </button>
             )}
-            <button onClick={() => setAdding((v) => !v)} className="btn-primary text-sm">
-              {adding ? <X className="h-4 w-4" aria-hidden /> : <Plus className="h-4 w-4" aria-hidden />}
-              {adding ? "Cancel" : "Add connection"}
+            <button
+              onClick={() => setAddMode(addMode === "plaid" ? "none" : "plaid")}
+              className="btn-primary text-sm"
+            >
+              {addMode === "plaid" ? <X className="h-4 w-4" aria-hidden /> : <Building2 className="h-4 w-4" aria-hidden />}
+              {addMode === "plaid" ? "Cancel" : "Connect Bank Account"}
+            </button>
+            <button
+              onClick={() => setAddMode(addMode === "other" ? "none" : "other")}
+              className="btn-ghost text-sm"
+            >
+              {addMode === "other" ? <X className="h-4 w-4" aria-hidden /> : <Plus className="h-4 w-4" aria-hidden />}
+              {addMode === "other" ? "Cancel" : "Other"}
             </button>
           </div>
         </div>
@@ -328,11 +350,15 @@ export default function ConnectionsTab() {
           <SummaryTile label="Attention" value={errorCount} tone={errorCount ? "bad" : "default"} />
         </div>
 
-        {adding && (
+        {addMode === "plaid" && (
+          <PlaidLink onDone={() => setAddMode("none")} onCancel={() => setAddMode("none")} />
+        )}
+
+        {addMode === "other" && (
           <AddForm
             providers={providers}
             disclosures={consentQ.data ?? []}
-            onCancel={() => setAdding(false)}
+            onCancel={() => setAddMode("none")}
           />
         )}
 

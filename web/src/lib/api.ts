@@ -692,6 +692,40 @@ export async function syncAllConnections(): Promise<SyncSummary> {
   return data;
 }
 
+// ── Plaid (P002/P003) ─────────────────────────────────────────────────────
+
+export type PlaidLinkTokenResponse = {
+  link_token: string;
+  expiration: string;
+};
+
+export type PlaidConnectionOut = {
+  id: string;
+  provider: string;
+  display_name: string;
+  status: string;
+  has_credentials: boolean;
+  sync_cursor: string | null;
+  last_synced_at: string | null;
+  last_error: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export async function fetchPlaidLinkToken(): Promise<PlaidLinkTokenResponse> {
+  const { data } = await api.post<PlaidLinkTokenResponse>("/plaid/link_token");
+  return data;
+}
+
+export async function exchangePlaidToken(payload: {
+  public_token: string;
+  display_name?: string | null;
+  consent: boolean;
+}): Promise<PlaidConnectionOut> {
+  const { data } = await api.post<PlaidConnectionOut>("/plaid/exchange_token", payload);
+  return data;
+}
+
 // ── Stripe billing (T038) ─────────────────────────────────────────────────
 
 export type PriceType = "monthly" | "yearly";

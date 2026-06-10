@@ -80,6 +80,16 @@ export default function PrivacyPolicy() {
           <li><span className="text-text">Supabase</span> — authentication.</li>
           <li><span className="text-text">Microsoft Azure</span> — database and encrypted file storage.</li>
           <li>
+            <span className="text-text">Plaid</span> — if you use the bank
+            connection feature, your bank login is handled entirely inside
+            Plaid's interface. SpendTrail never sees your bank credentials.
+            SpendTrail requests the <em>transactions</em> product only — the{" "}
+            <em>auth</em> (payment initiation), <em>identity</em>,{" "}
+            <em>investments</em>, and <em>liabilities</em> products are never
+            requested. SpendTrail cannot initiate payments or transfers on your
+            behalf.
+          </li>
+          <li>
             <span className="text-text">Anthropic</span> — your transaction
             history, category totals, and top merchants are sent to Anthropic's
             Claude API when you use Ask AI. Anthropic does not train on data

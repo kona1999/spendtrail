@@ -31,8 +31,9 @@
 
 **Current sprint:** Sprint 6 — Privacy First (16 tasks, P001–P016). Tier 1 (P001–P004) is Critical and blocks any real bank connector going live.
 **Last completed:** ✅ Sprint 5 COMPLETE — TC01–TC08 (connectors framework, Splitwise, crypto wallet/exchange, React Connections UI). Deployed 2026-06-06 image `88af01d`.
-**Last completed:** ✅ **P002 Plaid backend connector** — `pipeline/connectors/plaid.py` (`PlaidConnector`, `provider="plaid_bank"`, transactions_sync cursor-based, accounts_balance_get for BalanceSnapshot), `api/routes/plaid.py` (`POST /plaid/link_token`, `POST /plaid/exchange_token` with consent gate), registered in `api/main.py`, `plaid_bank` added to `KNOWN_PROVIDERS` + `consent.py` DISCLOSURES, `plaid-python>=9.0.0` in requirements. 22 tests passing.
-**Up next:** P003 — Plaid Link React UI (`react-plaid-link`, `PlaidLink.tsx`, `ConnectionsTab.tsx` "Connect Bank Account" button).
+**Last completed:** ✅ **P008 Plaid data scope enforcement** — `PlaidClient.item_get()` added; `PlaidConnector.authenticate()` calls `_check_products()` which fetches item's product list and raises `AuthenticationError` if `auth`/`identity`/`investments`/`liabilities` are present (logs warning + continues if `item_get` fails); `consent.py` note updated to name exact product and disallowed products explicitly; `PrivacyPolicy.tsx` Plaid section updated; CI guard test (`test_link_token_create_only_requests_transactions`) inspects source to assert no disallowed product; 6 new P008 tests (36 total in test_plaid.py), 577 passing.
+**Previously completed:** ✅ **P004 Plaid webhook endpoint** — `POST /plaid/webhook` with EC-key JWT verification (`Plaid-Verification` header → `webhook_verification_key_get` → `ECAlgorithm.from_jwk` → body SHA-256 check); handles `TRANSACTIONS/DEFAULT_UPDATE` (background sync thread), `ITEM/ERROR` (status=error + last_error=LOGIN_REQUIRED), `ITEM/PENDING_EXPIRATION` (status=pending_expiration); `connection_repo` updated (`pending_expiration` in VALID_STATUSES, `find_by_plaid_item_id`, `set_plaid_item_id`, `plaid_item_id` column on create); migration 016 (`plaid_item_id` column + index + constraint update); 8 new tests (30 total in test_plaid.py), 571 passing.
+**Up next:** P005 — Azure Key Vault (move Fernet key out of env vars).
 
 ---
 

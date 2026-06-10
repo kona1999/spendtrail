@@ -26,9 +26,10 @@ DISCLOSURES: dict[str, dict] = {
         "stores_secret": True,
         "read_only": True,
         "note": "SpendTrail connects via Plaid — you log in to your bank inside "
-                "Plaid's interface, never on SpendTrail. SpendTrail requests "
-                "read-only transaction data only. Payment initiation (ACH/wire) "
-                "access is never requested.",
+                "Plaid's interface, never on SpendTrail. SpendTrail requests the "
+                "\"transactions\" product only. The \"auth\" (payment initiation), "
+                "\"identity\", \"investments\", and \"liabilities\" products are "
+                "never requested. SpendTrail cannot initiate payments or transfers.",
     },
     "crypto_wallet": {
         "title": "Crypto wallet (public address)",

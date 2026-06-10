@@ -22,7 +22,7 @@ from sqlalchemy import text
 from pipeline.crypto import decrypt_json, encrypt_json
 
 
-VALID_STATUSES = {"active", "paused", "error", "revoked"}
+VALID_STATUSES = {"active", "paused", "error", "pending_expiration", "revoked"}
 
 
 def _validate(*, status: str | None = None, provider: str | None = None) -> None:
@@ -50,7 +50,7 @@ def _row_to_dict(row) -> dict[str, Any]:
 
 _SELECT_COLS = (
     "id, provider, display_name, status, credentials_enc, sync_cursor, "
-    "last_synced_at, last_error, created_at, updated_at"
+    "last_synced_at, last_error, created_at, updated_at, plaid_item_id"
 )
 
 
@@ -62,6 +62,7 @@ def create_connection(
     display_name: str | None = None,
     credentials: dict | None = None,
     status: str = "active",
+    plaid_item_id: str | None = None,
 ) -> dict:
     """
     Create a linked connection. `credentials` (if given) is JSON-serialized and
@@ -73,11 +74,11 @@ def create_connection(
     conn.execute(
         text(
             "INSERT INTO connections "
-            "(id, user_id, provider, display_name, status, credentials_enc) "
-            "VALUES (:id, :uid, :prov, :dn, :st, :ce)"
+            "(id, user_id, provider, display_name, status, credentials_enc, plaid_item_id) "
+            "VALUES (:id, :uid, :prov, :dn, :st, :ce, :piid)"
         ),
         {"id": new_id, "uid": user_id, "prov": provider,
-         "dn": display_name, "st": status, "ce": creds_enc},
+         "dn": display_name, "st": status, "ce": creds_enc, "piid": plaid_item_id},
     )
     return get_connection(conn, user_id, new_id)
 
@@ -197,6 +198,29 @@ def list_due_user_ids(conn, statuses: tuple[str, ...] = ("active",)) -> list[str
         {"st": list(statuses)},
     ).fetchall()
     return [str(r[0]) for r in rows]
+
+
+def set_plaid_item_id(conn, user_id: str, connection_id: str, plaid_item_id: str) -> bool:
+    """Store the Plaid item_id for webhook lookups (unencrypted — not a secret)."""
+    result = conn.execute(
+        text("UPDATE connections SET plaid_item_id = :piid, updated_at = now() "
+             "WHERE user_id = :uid AND id = :id"),
+        {"piid": plaid_item_id, "uid": user_id, "id": connection_id},
+    )
+    return result.rowcount > 0
+
+
+def find_by_plaid_item_id(conn, item_id: str) -> tuple[str, str] | None:
+    """
+    Return (user_id, connection_id) for the given Plaid item_id, or None.
+    Used by the webhook handler which has no user context — runs on a pipeline
+    connection (NOBYPASSRLS) and queries the unencrypted plaid_item_id column.
+    """
+    row = conn.execute(
+        text("SELECT user_id, id FROM connections WHERE plaid_item_id = :piid LIMIT 1"),
+        {"piid": item_id},
+    ).fetchone()
+    return (str(row.user_id), str(row.id)) if row else None
 
 
 def delete_connection(conn, user_id: str, connection_id: str) -> bool:

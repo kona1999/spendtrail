@@ -14,7 +14,7 @@
 | Sprint 3 | 13    | 13   | 0         |
 | Sprint 4 | 12    | 12   | 0         |
 | Sprint 5 | 8     | 8    | 0         |
-| Sprint 6 | 16    | 2    | 14        |
+| Sprint 6 | 16    | 5    | 11        |
 | Backlog  | 1     | 0    | 1         |
 | **Total**| **66**| **51**| **15**    |
 
@@ -210,11 +210,11 @@
   - _Problem: There is no way to connect a real bank account without the user handing over their bank password to SpendTrail. That is unacceptable. Plaid handles the bank auth in their own iframe — SpendTrail only ever receives a read-only `access_token`._
   - _Build: (1) `pip install plaid-python`. (2) `pipeline/connectors/plaid.py` — `PlaidConnector(BaseConnector)`, `provider="plaid_bank"`, `requires_read_only_key=True`. `authenticate(creds)` validates `access_token` + `item_id`. `sync(user_id, cursor)` calls `plaid.transactions_sync()` (incremental cursor-based) → `CanonicalTransaction` list + `BalanceSnapshot` for each account. `revoke(creds)` calls `plaid.item_remove()`. (3) `api/routes/plaid.py` — `POST /plaid/link_token` (calls Plaid API, returns `link_token` to frontend; products=["transactions"] ONLY — never "auth" or "identity"), `POST /plaid/exchange_token` (swaps `public_token` → `access_token` + `item_id`, encrypts and stores in connections table). (4) Register in `api/main.py`. (5) Add to `consent.py` DISCLOSURES: accesses=["transaction history", "account balances"], stores=["encrypted Plaid access token", "transactions and balances"], note="SpendTrail connects via Plaid — you log in to your bank in Plaid's interface, never on SpendTrail. SpendTrail requests read-only access and cannot initiate payments."_
 
-- [ ] `P003` · **[Critical]** · Plaid Link React UI — OAuth iframe + Connections tab update
+- [x] `P003` · **[Critical]** · Plaid Link React UI — OAuth iframe + Connections tab update
   - _Problem: The existing `ConnectionsTab` uses credential form fields (API key paste). Plaid uses an OAuth iframe (`react-plaid-link`) — completely different UX._
   - _Build: (1) `npm install react-plaid-link`. (2) New `web/src/components/PlaidLink.tsx` — calls `GET /plaid/link_token`, opens Plaid Link iframe on success, on `onSuccess(public_token)` calls `POST /plaid/exchange_token`, then invalidates connections query. Shows a consent summary before opening the iframe. (3) Update `ConnectionsTab.tsx` — add "Connect Bank Account" button (Pro-gated) that uses `PlaidLink`. Existing crypto/Splitwise form flow unchanged. (4) Display Plaid-sourced connections with institution name + account mask (e.g. "Chase ••••4242")._
 
-- [ ] `P004` · **[Critical]** · Plaid webhook endpoint — signature verification + re-auth alerts
+- [x] `P004` · **[Critical]** · Plaid webhook endpoint — signature verification + re-auth alerts
   - _Problem: Plaid sends webhooks when a bank session expires (`LOGIN_REQUIRED`), when new transactions arrive, and when an item has an error. Without this, users with expired bank sessions silently get stale data — and have no idea._
   - _Build: (1) `POST /plaid/webhook` — verify `Plaid-Verification` header using `plaid.webhook_verification_key_get()` + the raw request body (HMAC SHA-256). Reject with 400 if invalid — never process unverified webhooks. (2) Handle `TRANSACTIONS` → `DEFAULT_UPDATE`: trigger a background `sync_connection()` for the affected item. (3) Handle `ITEM` → `ERROR` (`LOGIN_REQUIRED`): set connection status to `error`, set `last_error="LOGIN_REQUIRED"` — surfaces in ConnectionsTab as a "Reconnect" prompt. (4) Handle `ITEM` → `PENDING_EXPIRATION`: set status to `pending_expiration`, show warning in UI. (5) Tests: valid sig → processed; invalid sig → 400; wrong body → 400._
 
@@ -234,7 +234,7 @@
   - _Problem: `T012` notes "[placeholders] to fill before launch" — never done. Current policy mentions Azure and Anthropic but is missing: Voyage AI (embeddings), Plaid (bank data), Zerion (crypto wallet lookups), ccxt-connected exchanges (user-chosen), Sentry (error traces), and the data residency region._
   - _Build: Update `web/src/content/PrivacyPolicy.tsx`: (1) Third-party section — add Voyage AI ("transaction descriptions sent for semantic search; Anthropic company"), Plaid ("bank credentials handled in Plaid's interface; never seen by SpendTrail"), Zerion ("public wallet addresses queried for balances"), user-chosen crypto exchange ("your exchange API key is used read-only"), Sentry ("anonymized error stack traces"). (2) Data residency: "All data stored in Microsoft Azure, East US region." (3) Retention: "Transaction data retained for 24 months from upload date; deleted on account deletion." (4) Contact: fill in real email address. (5) Effective date: today._
 
-- [ ] `P008` · **[High]** · Plaid data scope enforcement — transactions only, never auth/identity
+- [x] `P008` · **[High]** · Plaid data scope enforcement — transactions only, never auth/identity
   - _Problem: Plaid supports many "products" — `auth` (can initiate ACH bank transfers), `identity` (returns full name/address/SSN), `investments`, `liabilities`. Requesting only `transactions` is a hard privacy boundary. It must be enforced in code, not just by convention._
   - _Build: (1) In `api/routes/plaid.py` `link_token` creation, hard-code `products=["transactions"]`. Add a CI test that asserts the Plaid client call never passes any other product. (2) In `PlaidConnector.authenticate()`, verify the item's available products list does not include `auth` — if it does, log a warning and refuse sync. (3) Update `consent.py` disclosure for `plaid_bank` to explicitly state: "SpendTrail requests read-only transaction data only. Payment initiation (ACH/wire) access is never requested." (4) Add to privacy policy._
 

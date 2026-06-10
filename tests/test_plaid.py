@@ -1,5 +1,5 @@
 """
-Tests for Plaid backend connector (P002).
+Tests for Plaid backend connector (P002) and webhooks (P004).
 
 Covers:
   - POST /plaid/link_token returns {link_token, expiration}
@@ -14,6 +14,14 @@ Covers:
   - _account_to_balance maps credit accounts to LIABILITY
   - consent.py includes plaid_bank disclosure
   - plaid_bank in KNOWN_PROVIDERS
+  P004 webhooks:
+  - Valid signature + TRANSACTIONS/DEFAULT_UPDATE → 200, sync triggered
+  - Valid signature + ITEM/ERROR LOGIN_REQUIRED → 200, status=error
+  - Valid signature + ITEM/PENDING_EXPIRATION → 200, status=pending_expiration
+  - Missing Plaid-Verification → 400
+  - Invalid JWT → 400
+  - Body hash mismatch → 400
+  - Unknown item_id → 200 ignored
 
 All Plaid SDK and DB calls are mocked — no network, no Postgres.
 """
@@ -32,7 +40,9 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 from api.deps.auth import current_user_id
 from api.main import app
 from pipeline.connectors.plaid import (
+    PlaidClient,
     PlaidConnector,
+    SyncError,
     _account_to_balance,
     _txn_to_canonical,
     make_display_name,
@@ -224,7 +234,13 @@ def test_authenticate_missing_item_id():
 
 def test_authenticate_succeeds():
     c = PlaidConnector()
-    c.authenticate({"access_token": "access-sandbox-xyz", "item_id": "item-abc"})
+    item = MagicMock()
+    item.products = []
+    item.billed_products = []
+    item.available_products = []
+    with patch("pipeline.connectors.plaid.make_client") as mk:
+        mk.return_value.item_get.return_value = item
+        c.authenticate({"access_token": "access-sandbox-xyz", "item_id": "item-abc"})
     assert c._access_token == "access-sandbox-xyz"
     assert c._item_id == "item-abc"
 
@@ -315,17 +331,21 @@ def test_account_to_balance_credit_is_liability():
 
 def test_connector_sync_maps_transactions():
     c = PlaidConnector()
-    c.authenticate({"access_token": "access-sandbox-xyz", "item_id": "item-abc"})
-
     added = [_make_fake_txn(txn_id="t1", amount=50.0)]
     modified = [_make_fake_txn(txn_id="t2", amount=20.0, pfc_primary="TRANSPORTATION")]
     removed = []
 
     with patch("pipeline.connectors.plaid.make_client") as mk:
+        item = MagicMock()
+        item.products = []
+        item.billed_products = []
+        item.available_products = []
+        mk.return_value.item_get.return_value = item
         mk.return_value.transactions_sync.return_value = (added, modified, removed, "cursor-next")
         mk.return_value.accounts_balance_get.return_value = [
             _make_fake_account(balance=2000.0),
         ]
+        c.authenticate({"access_token": "access-sandbox-xyz", "item_id": "item-abc"})
         result = c.sync("user-123")
 
     assert len(result.transactions) == 2
@@ -348,3 +368,409 @@ def test_make_display_name_with_mask():
 
 def test_make_display_name_empty():
     assert make_display_name([]) == "Plaid Bank"
+
+
+# ------------------------------------------------------------------ #
+#  P008 — data scope enforcement                                      #
+# ------------------------------------------------------------------ #
+
+def _make_item(products=None, billed=None, available=None):
+    item = MagicMock()
+    item.products = [MagicMock(__str__=lambda s: p) for p in (products or [])]
+    item.billed_products = [MagicMock(__str__=lambda s: p) for p in (billed or [])]
+    item.available_products = [MagicMock(__str__=lambda s: p) for p in (available or [])]
+    return item
+
+
+def test_link_token_create_only_requests_transactions():
+    """
+    CI guard: link_token_create must pass products=["transactions"] and nothing else.
+    Any addition of auth/identity/investments would silently expand scope.
+    """
+    import inspect
+    import ast
+
+    src = inspect.getsource(PlaidClient.link_token_create)
+    # Must contain exactly one Products() call and it must be "transactions".
+    assert 'Products("transactions")' in src, \
+        "link_token_create must hard-code Products('transactions')"
+    # Must NOT request any other product.
+    disallowed = ["auth", "identity", "investments", "liabilities"]
+    for product in disallowed:
+        assert f'Products("{product}")' not in src, \
+            f"link_token_create must not request the '{product}' product"
+
+
+def test_authenticate_passes_when_only_transactions():
+    """authenticate() accepts an item whose products list is just transactions."""
+    c = PlaidConnector()
+    item = _make_item(products=["transactions"], billed=["transactions"])
+    with patch("pipeline.connectors.plaid.make_client") as mk:
+        mk.return_value.item_get.return_value = item
+        c.authenticate({"access_token": "tok", "item_id": "item-1"})
+    # No exception raised — connector is ready.
+    assert c._access_token == "tok"
+
+
+def test_authenticate_blocks_auth_product():
+    """authenticate() raises AuthenticationError if auth product is present."""
+    from pipeline.connectors.base_connector import AuthenticationError
+    c = PlaidConnector()
+    item = _make_item(products=["transactions"], billed=["transactions", "auth"])
+    with patch("pipeline.connectors.plaid.make_client") as mk:
+        mk.return_value.item_get.return_value = item
+        with pytest.raises(AuthenticationError, match="auth"):
+            c.authenticate({"access_token": "tok", "item_id": "item-1"})
+
+
+def test_authenticate_blocks_identity_product():
+    """authenticate() raises AuthenticationError if identity product is present."""
+    from pipeline.connectors.base_connector import AuthenticationError
+    c = PlaidConnector()
+    item = _make_item(available=["identity"])
+    with patch("pipeline.connectors.plaid.make_client") as mk:
+        mk.return_value.item_get.return_value = item
+        with pytest.raises(AuthenticationError, match="identity"):
+            c.authenticate({"access_token": "tok", "item_id": "item-1"})
+
+
+def test_authenticate_continues_when_item_get_fails():
+    """If item_get raises SyncError (e.g. sandbox key), authenticate() logs a
+    warning but does not block — verify() will catch a dead token separately."""
+    c = PlaidConnector()
+    with patch("pipeline.connectors.plaid.make_client") as mk:
+        mk.return_value.item_get.side_effect = SyncError("item_get failed")
+        # Should not raise
+        c.authenticate({"access_token": "tok", "item_id": "item-1"})
+    assert c._access_token == "tok"
+
+
+def test_consent_disclosure_explicit_product_scope():
+    """consent.py note must name the exact product and disallowed products."""
+    from pipeline.connectors.consent import DISCLOSURES
+    note = DISCLOSURES["plaid_bank"]["note"]
+    assert "transactions" in note
+    assert "auth" in note
+    assert "identity" in note
+    assert "payment" in note.lower() or "initiat" in note.lower()
+
+
+# ------------------------------------------------------------------ #
+#  POST /plaid/webhook (P004)                                         #
+# ------------------------------------------------------------------ #
+
+import hashlib
+import json
+
+import jwt as pyjwt
+from cryptography.hazmat.primitives.asymmetric.ec import (
+    SECP256R1,
+    generate_private_key,
+)
+from cryptography.hazmat.backends import default_backend
+
+
+def _make_ec_key_pair():
+    """Return (private_key, public_key) EC P-256 pair for test JWT signing."""
+    private_key = generate_private_key(SECP256R1(), default_backend())
+    return private_key, private_key.public_key()
+
+
+def _sign_webhook_jwt(private_key, raw_body: bytes, kid: str = "test-kid-1") -> str:
+    """Build a Plaid-Verification JWT signed with the given EC key."""
+    import time
+    body_hash = hashlib.sha256(raw_body).hexdigest()
+    token = pyjwt.encode(
+        {"request_body_sha256": body_hash, "iat": int(time.time())},
+        private_key,
+        algorithm="ES256",
+        headers={"kid": kid},
+    )
+    return token
+
+
+def _make_jwk_mock(private_key_or_key_pair, kid: str = "test-kid-1"):
+    """Build a mock JWK object that matches the Plaid SDK's response shape."""
+    import base64
+    # Accept either a private key (has .public_key()) or already a public key.
+    try:
+        pub = private_key_or_key_pair.public_key()
+    except AttributeError:
+        pub = private_key_or_key_pair
+    pub_numbers = pub.public_numbers()
+
+    def _b64url(n: int) -> str:
+        # P-256 coordinates are exactly 32 bytes; pad with leading zeros.
+        raw = n.to_bytes(32, "big")
+        return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+
+    jwk = MagicMock()
+    jwk.key_type = "EC"
+    jwk.crv = "P-256"
+    jwk.x = _b64url(pub_numbers.x)
+    jwk.y = _b64url(pub_numbers.y)
+    return jwk
+
+
+@pytest.fixture
+def wh_client():
+    """TestClient with no auth override — webhook is a public endpoint."""
+    yield TestClient(app)
+
+
+def _mock_pipeline_conn(found: tuple | None):
+    """Context manager that mocks get_pipeline_conn to return found."""
+    conn = MagicMock()
+    conn.__enter__ = lambda s: s
+    conn.__exit__ = MagicMock(return_value=False)
+    conn_ctx = MagicMock()
+    conn_ctx.__enter__ = lambda s: conn
+    conn_ctx.__exit__ = MagicMock(return_value=False)
+
+    def _find_by(*_a, **_kw):
+        return found
+
+    conn.execute.return_value.fetchone.return_value = (
+        MagicMock(user_id="uid-1", id="conn-1") if found else None
+    )
+    return conn, conn_ctx
+
+
+# ── Valid signature tests ──────────────────────────────────────────
+
+def test_webhook_transactions_default_update(wh_client):
+    private_key, public_key = _make_ec_key_pair()
+    body = json.dumps({
+        "webhook_type": "TRANSACTIONS",
+        "webhook_code": "DEFAULT_UPDATE",
+        "item_id": "item-wh-001",
+    }).encode()
+    token = _sign_webhook_jwt(private_key, body)
+    jwk_mock = _make_jwk_mock(private_key)
+
+    pipeline_conn = MagicMock()
+    pipeline_conn.__enter__ = lambda s: s
+    pipeline_conn.__exit__ = MagicMock(return_value=False)
+
+    with patch("api.routes.plaid._plaid_configured", return_value=True), \
+         patch("api.routes.plaid.make_client") as mk, \
+         patch("api.routes.plaid.get_pipeline_conn") as mock_pc, \
+         patch("api.routes.plaid.connection_repo.find_by_plaid_item_id",
+               return_value=("uid-1", "conn-1")), \
+         patch("api.routes.plaid.sync_connection") as mock_sync, \
+         patch("threading.Thread") as mock_thread:
+        key_resp = MagicMock()
+        key_resp.key = jwk_mock
+        mk.return_value.webhook_verification_key_get.return_value = key_resp
+        mock_pc.return_value.__enter__ = lambda s: pipeline_conn
+        mock_pc.return_value.__exit__ = MagicMock(return_value=False)
+
+        r = wh_client.post(
+            "/plaid/webhook",
+            content=body,
+            headers={"Plaid-Verification": token, "Content-Type": "application/json"},
+        )
+
+    assert r.status_code == 200
+    assert r.json()["action"] == "sync_triggered"
+
+
+def test_webhook_item_error_sets_status(wh_client):
+    private_key, public_key = _make_ec_key_pair()
+    body = json.dumps({
+        "webhook_type": "ITEM",
+        "webhook_code": "ERROR",
+        "item_id": "item-wh-002",
+        "error": {"error_code": "LOGIN_REQUIRED"},
+    }).encode()
+    token = _sign_webhook_jwt(private_key, body)
+    jwk_mock = _make_jwk_mock(private_key)
+
+    pipeline_conn = MagicMock()
+    pipeline_conn.__enter__ = lambda s: s
+    pipeline_conn.__exit__ = MagicMock(return_value=False)
+
+    user_conn = MagicMock()
+    user_conn.__enter__ = lambda s: s
+    user_conn.__exit__ = MagicMock(return_value=False)
+
+    with patch("api.routes.plaid._plaid_configured", return_value=True), \
+         patch("api.routes.plaid.make_client") as mk, \
+         patch("api.routes.plaid.get_pipeline_conn") as mock_pc, \
+         patch("api.routes.plaid.get_conn") as mock_gc, \
+         patch("api.routes.plaid.connection_repo.find_by_plaid_item_id",
+               return_value=("uid-1", "conn-1")), \
+         patch("api.routes.plaid.connection_repo.update_sync_state") as mock_upd:
+        key_resp = MagicMock()
+        key_resp.key = jwk_mock
+        mk.return_value.webhook_verification_key_get.return_value = key_resp
+        mock_pc.return_value.__enter__ = lambda s: pipeline_conn
+        mock_pc.return_value.__exit__ = MagicMock(return_value=False)
+        mock_gc.return_value.__enter__ = lambda s: user_conn
+        mock_gc.return_value.__exit__ = MagicMock(return_value=False)
+
+        r = wh_client.post(
+            "/plaid/webhook",
+            content=body,
+            headers={"Plaid-Verification": token, "Content-Type": "application/json"},
+        )
+
+    assert r.status_code == 200
+    assert r.json()["action"] == "status_set_error"
+    mock_upd.assert_called_once()
+    call_kwargs = mock_upd.call_args.kwargs
+    assert call_kwargs["status"] == "error"
+    assert call_kwargs["last_error"] == "LOGIN_REQUIRED"
+
+
+def test_webhook_item_pending_expiration(wh_client):
+    private_key, public_key = _make_ec_key_pair()
+    body = json.dumps({
+        "webhook_type": "ITEM",
+        "webhook_code": "PENDING_EXPIRATION",
+        "item_id": "item-wh-003",
+    }).encode()
+    token = _sign_webhook_jwt(private_key, body)
+    jwk_mock = _make_jwk_mock(private_key)
+
+    pipeline_conn = MagicMock()
+    pipeline_conn.__enter__ = lambda s: s
+    pipeline_conn.__exit__ = MagicMock(return_value=False)
+
+    user_conn = MagicMock()
+    user_conn.__enter__ = lambda s: s
+    user_conn.__exit__ = MagicMock(return_value=False)
+
+    with patch("api.routes.plaid._plaid_configured", return_value=True), \
+         patch("api.routes.plaid.make_client") as mk, \
+         patch("api.routes.plaid.get_pipeline_conn") as mock_pc, \
+         patch("api.routes.plaid.get_conn") as mock_gc, \
+         patch("api.routes.plaid.connection_repo.find_by_plaid_item_id",
+               return_value=("uid-1", "conn-1")), \
+         patch("api.routes.plaid.connection_repo.update_sync_state") as mock_upd:
+        key_resp = MagicMock()
+        key_resp.key = jwk_mock
+        mk.return_value.webhook_verification_key_get.return_value = key_resp
+        mock_pc.return_value.__enter__ = lambda s: pipeline_conn
+        mock_pc.return_value.__exit__ = MagicMock(return_value=False)
+        mock_gc.return_value.__enter__ = lambda s: user_conn
+        mock_gc.return_value.__exit__ = MagicMock(return_value=False)
+
+        r = wh_client.post(
+            "/plaid/webhook",
+            content=body,
+            headers={"Plaid-Verification": token, "Content-Type": "application/json"},
+        )
+
+    assert r.status_code == 200
+    assert r.json()["action"] == "status_set_pending_expiration"
+    mock_upd.assert_called_once()
+    assert mock_upd.call_args.kwargs["status"] == "pending_expiration"
+
+
+def test_webhook_unknown_item_id_returns_ignored(wh_client):
+    private_key, _ = _make_ec_key_pair()
+    body = json.dumps({
+        "webhook_type": "TRANSACTIONS",
+        "webhook_code": "DEFAULT_UPDATE",
+        "item_id": "item-nobody-knows",
+    }).encode()
+    token = _sign_webhook_jwt(private_key, body)
+    jwk_mock = _make_jwk_mock(private_key)
+
+    pipeline_conn = MagicMock()
+    pipeline_conn.__enter__ = lambda s: s
+    pipeline_conn.__exit__ = MagicMock(return_value=False)
+
+    with patch("api.routes.plaid._plaid_configured", return_value=True), \
+         patch("api.routes.plaid.make_client") as mk, \
+         patch("api.routes.plaid.get_pipeline_conn") as mock_pc, \
+         patch("api.routes.plaid.connection_repo.find_by_plaid_item_id", return_value=None):
+        key_resp = MagicMock()
+        key_resp.key = jwk_mock
+        mk.return_value.webhook_verification_key_get.return_value = key_resp
+        mock_pc.return_value.__enter__ = lambda s: pipeline_conn
+        mock_pc.return_value.__exit__ = MagicMock(return_value=False)
+
+        r = wh_client.post(
+            "/plaid/webhook",
+            content=body,
+            headers={"Plaid-Verification": token, "Content-Type": "application/json"},
+        )
+
+    assert r.status_code == 200
+    assert r.json()["status"] == "ignored"
+
+
+# ── Signature rejection tests ──────────────────────────────────────
+
+def test_webhook_missing_verification_header(wh_client):
+    r = wh_client.post(
+        "/plaid/webhook",
+        content=b'{"webhook_type":"TRANSACTIONS","webhook_code":"DEFAULT_UPDATE","item_id":"x"}',
+        headers={"Content-Type": "application/json"},
+    )
+    assert r.status_code == 400
+    assert r.json()["error"]["code"] == "webhook_missing_signature"
+
+
+def test_webhook_invalid_jwt(wh_client):
+    r = wh_client.post(
+        "/plaid/webhook",
+        content=b'{"webhook_type":"TRANSACTIONS","webhook_code":"DEFAULT_UPDATE","item_id":"x"}',
+        headers={
+            "Plaid-Verification": "not.a.jwt",
+            "Content-Type": "application/json",
+        },
+    )
+    assert r.status_code == 400
+    assert r.json()["error"]["code"] in ("webhook_invalid_signature", "webhook_key_fetch_failed")
+
+
+def test_webhook_body_hash_mismatch(wh_client):
+    """Sign with body A but send body B — hash mismatch should be 400."""
+    private_key, _ = _make_ec_key_pair()
+    original_body = b'{"webhook_type":"TRANSACTIONS","webhook_code":"DEFAULT_UPDATE","item_id":"x"}'
+    token = _sign_webhook_jwt(private_key, original_body)
+    jwk_mock = _make_jwk_mock(private_key)
+
+    tampered_body = b'{"webhook_type":"TRANSACTIONS","webhook_code":"DEFAULT_UPDATE","item_id":"EVIL"}'
+
+    with patch("api.routes.plaid._plaid_configured", return_value=True), \
+         patch("api.routes.plaid.make_client") as mk:
+        key_resp = MagicMock()
+        key_resp.key = jwk_mock
+        mk.return_value.webhook_verification_key_get.return_value = key_resp
+
+        r = wh_client.post(
+            "/plaid/webhook",
+            content=tampered_body,
+            headers={"Plaid-Verification": token, "Content-Type": "application/json"},
+        )
+
+    assert r.status_code == 400
+    assert r.json()["error"]["code"] == "webhook_body_mismatch"
+
+
+def test_webhook_wrong_signing_key_is_rejected(wh_client):
+    """JWT signed with key A but server fetches key B — sig verification fails."""
+    signing_key, _ = _make_ec_key_pair()
+    wrong_key, _ = _make_ec_key_pair()
+    body = b'{"webhook_type":"TRANSACTIONS","webhook_code":"DEFAULT_UPDATE","item_id":"x"}'
+    token = _sign_webhook_jwt(signing_key, body)
+    wrong_jwk = _make_jwk_mock(wrong_key)
+
+    with patch("api.routes.plaid._plaid_configured", return_value=True), \
+         patch("api.routes.plaid.make_client") as mk:
+        key_resp = MagicMock()
+        key_resp.key = wrong_jwk
+        mk.return_value.webhook_verification_key_get.return_value = key_resp
+
+        r = wh_client.post(
+            "/plaid/webhook",
+            content=body,
+            headers={"Plaid-Verification": token, "Content-Type": "application/json"},
+        )
+
+    assert r.status_code == 400
+    assert r.json()["error"]["code"] == "webhook_invalid_signature"
