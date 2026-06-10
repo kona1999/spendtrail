@@ -1,5 +1,4 @@
 import { Navigate, Route, Routes } from "react-router-dom";
-import Login from "./pages/Login";
 import Privacy from "./pages/Privacy";
 import Pricing from "./pages/Pricing";
 import Landing from "./pages/Landing";

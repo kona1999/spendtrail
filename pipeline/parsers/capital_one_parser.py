@@ -14,9 +14,8 @@ import re
 import logging
 import pdfplumber
 import pandas as pd
-from pathlib import Path
 
-from pipeline.parsers.base_parser import BaseParser, STANDARD_COLUMNS, SUMMARY_KEYS
+from pipeline.parsers.base_parser import BaseParser, SUMMARY_KEYS
 from pipeline.parsers.configurable_parser import ConfigurableParser
 
 logger = logging.getLogger(__name__)

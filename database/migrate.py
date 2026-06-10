@@ -14,7 +14,6 @@ import sys
 from pathlib import Path
 
 from dotenv import load_dotenv
-import sqlalchemy
 from sqlalchemy import create_engine, text
 
 load_dotenv()

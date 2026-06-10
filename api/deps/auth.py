@@ -8,7 +8,7 @@ the internal users.id used by all downstream tables and RLS policies.
 
 from functools import lru_cache
 
-from fastapi import Depends, Header, HTTPException, status
+from fastapi import Header, status
 from sqlalchemy import text
 from structlog.contextvars import bind_contextvars
 

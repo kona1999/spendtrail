@@ -16,9 +16,6 @@ attempt number, and exception class — so the structured logging set up in
 T027 surfaces retry storms in Sentry breadcrumbs and dashboards.
 """
 
-import logging
-from typing import Callable
-
 from tenacity import (
     RetryCallState,
     retry,

@@ -9,7 +9,6 @@ This parser handles both US and India Amex statement formats.
 
 import re
 import logging
-from datetime import date
 import pdfplumber
 import pandas as pd
 from pathlib import Path

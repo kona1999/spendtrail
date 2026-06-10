@@ -14,7 +14,6 @@ Both endpoints are Pro-gated (connectors are a Pro feature).
 """
 
 import os
-from typing import Any
 
 from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel
