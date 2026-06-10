@@ -26,9 +26,10 @@ FAKE_USER = "user-ai"
 
 @pytest.fixture(autouse=True)
 def _mock_plan():
-    # /ai routes now look up the user's plan (T037); default to Pro here so the
-    # existing usage tests exercise the cap logic. Plan gating is tested in test_plans.py.
-    with patch("api.routes.ai.user_repo.get_plan", return_value="pro"):
+    # /ai routes look up plan (T037) and AI consent (P001); default both to
+    # "granted" here so usage tests focus on cap logic, not the consent gate.
+    with patch("api.routes.ai.user_repo.get_plan", return_value="pro"), \
+         patch("api.routes.ai.user_repo.get_ai_consent", return_value=True):
         yield
 
 
