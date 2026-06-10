@@ -1,7 +1,7 @@
 # SpendTrail — Project Task Board
 > Auto-loaded by Claude Code via CLAUDE.md.
 > Update checkboxes as tasks complete. Format: `- [x]` = done, `- [ ]` = pending.
-> Last updated: 2026-05-28
+> Last updated: 2026-06-10
 
 ---
 
@@ -14,8 +14,9 @@
 | Sprint 3 | 13    | 13   | 0         |
 | Sprint 4 | 12    | 12   | 0         |
 | Sprint 5 | 8     | 8    | 0         |
+| Sprint 6 | 16    | 2    | 14        |
 | Backlog  | 1     | 0    | 1         |
-| **Total**| **50**| **49**| **1**     |
+| **Total**| **66**| **51**| **15**    |
 
 ---
 
@@ -187,6 +188,95 @@
   - _`web/src/tabs/ConnectionsTab.tsx` (Pro-gated via `usePlan`; lists connections with status/last-synced/error chips, "Sync now"/"Sync all"/Unlink, "Add connection" with per-provider credential fields — wallet address / Splitwise key / exchange id+key+secret+passphrase — plus the consent disclosure rendered from `GET /connections/consent` and a required consent checkbox). `web/src/hooks/useConnections.ts` (mutations invalidate connections + net_worth + gold). Types/fns in `web/src/lib/api.ts` (+`connectors` on `PlanInfo.limits`). Routed at `/dashboard/connections`; nav in desktop Sidebar (Manage) + mobile More menu + MobileDashboard switch. `tsc --noEmit` clean; `npm run build` passes. E2E spec deferred (T042 infra)._
 
 > **Open owner call (non-blocking):** consider Plaid/Teller live bank sync before Splitwise/exchange — same framework, likely higher user value. See ADR 0002 D6 strategic note.
+
+---
+
+---
+
+## 🔒 SPRINT 6 — Privacy First (Bank Connectors + No Gaps)
+> Primary goal: zero privacy gaps before real bank connections go live.
+> Build in order: Tier 1 → Tier 2 → Tier 3 → Tier 4.
+> Recommended order within tiers: P001 → P002 → P003 → P004 → P005 → P006 → P007 → P008 → P009 → P010 → P011 → P012 → P013 → P014 → P015 → P016.
+
+---
+
+### 🔴 TIER 1 — Critical (must complete before any real bank connection goes live)
+
+- [x] `P001` · **[Critical]** · AI data disclosure consent — one-time gate before first AI query
+  - _Problem: `AskAITab` says "Claude has read your Gold-layer data" but never tells the user their financial data leaves the server to Anthropic's API. Voyage AI (embeddings) is also undisclosed in the UI._
+  - _Build: (1) New DB column `users.ai_consent_at TIMESTAMPTZ` (migration 015). (2) `GET /ai/consent-status` → `{consented: bool}`. (3) On first visit to AskAI tab, show a blocking modal listing exactly what data is sent: "Your transaction history, categories, and amounts will be sent to Anthropic's Claude API and Voyage AI to answer your question. Anthropic does not train on API data. You can disable AI features at any time in Settings." — user must click "I understand, continue". (4) Consent stored server-side (not just localStorage) so it's auditable. (5) Add Voyage AI to the privacy policy third-party list._
+
+- [x] `P002` · **[Critical]** · Plaid integration — backend connector + OAuth link token exchange
+  - _Problem: There is no way to connect a real bank account without the user handing over their bank password to SpendTrail. That is unacceptable. Plaid handles the bank auth in their own iframe — SpendTrail only ever receives a read-only `access_token`._
+  - _Build: (1) `pip install plaid-python`. (2) `pipeline/connectors/plaid.py` — `PlaidConnector(BaseConnector)`, `provider="plaid_bank"`, `requires_read_only_key=True`. `authenticate(creds)` validates `access_token` + `item_id`. `sync(user_id, cursor)` calls `plaid.transactions_sync()` (incremental cursor-based) → `CanonicalTransaction` list + `BalanceSnapshot` for each account. `revoke(creds)` calls `plaid.item_remove()`. (3) `api/routes/plaid.py` — `POST /plaid/link_token` (calls Plaid API, returns `link_token` to frontend; products=["transactions"] ONLY — never "auth" or "identity"), `POST /plaid/exchange_token` (swaps `public_token` → `access_token` + `item_id`, encrypts and stores in connections table). (4) Register in `api/main.py`. (5) Add to `consent.py` DISCLOSURES: accesses=["transaction history", "account balances"], stores=["encrypted Plaid access token", "transactions and balances"], note="SpendTrail connects via Plaid — you log in to your bank in Plaid's interface, never on SpendTrail. SpendTrail requests read-only access and cannot initiate payments."_
+
+- [ ] `P003` · **[Critical]** · Plaid Link React UI — OAuth iframe + Connections tab update
+  - _Problem: The existing `ConnectionsTab` uses credential form fields (API key paste). Plaid uses an OAuth iframe (`react-plaid-link`) — completely different UX._
+  - _Build: (1) `npm install react-plaid-link`. (2) New `web/src/components/PlaidLink.tsx` — calls `GET /plaid/link_token`, opens Plaid Link iframe on success, on `onSuccess(public_token)` calls `POST /plaid/exchange_token`, then invalidates connections query. Shows a consent summary before opening the iframe. (3) Update `ConnectionsTab.tsx` — add "Connect Bank Account" button (Pro-gated) that uses `PlaidLink`. Existing crypto/Splitwise form flow unchanged. (4) Display Plaid-sourced connections with institution name + account mask (e.g. "Chase ••••4242")._
+
+- [ ] `P004` · **[Critical]** · Plaid webhook endpoint — signature verification + re-auth alerts
+  - _Problem: Plaid sends webhooks when a bank session expires (`LOGIN_REQUIRED`), when new transactions arrive, and when an item has an error. Without this, users with expired bank sessions silently get stale data — and have no idea._
+  - _Build: (1) `POST /plaid/webhook` — verify `Plaid-Verification` header using `plaid.webhook_verification_key_get()` + the raw request body (HMAC SHA-256). Reject with 400 if invalid — never process unverified webhooks. (2) Handle `TRANSACTIONS` → `DEFAULT_UPDATE`: trigger a background `sync_connection()` for the affected item. (3) Handle `ITEM` → `ERROR` (`LOGIN_REQUIRED`): set connection status to `error`, set `last_error="LOGIN_REQUIRED"` — surfaces in ConnectionsTab as a "Reconnect" prompt. (4) Handle `ITEM` → `PENDING_EXPIRATION`: set status to `pending_expiration`, show warning in UI. (5) Tests: valid sig → processed; invalid sig → 400; wrong body → 400._
+
+---
+
+### 🟠 TIER 2 — High (before public launch)
+
+- [ ] `P005` · **[High]** · Azure Key Vault — move Fernet key out of env vars
+  - _Problem: `APP_ENCRYPTION_KEY` is an environment variable. If the App Service configuration is leaked (misconfigured IAM, screenshot, CI log), all stored credentials (Plaid tokens, Splitwise keys, exchange API keys) are decryptable. An env var is a single point of failure._
+  - _Build: (1) Create Azure Key Vault `spendtrail-kv` (Terraform or portal). (2) Store `APP_ENCRYPTION_KEY` as a secret in Key Vault. (3) In `pipeline/crypto.py`, if `AZURE_KEY_VAULT_URL` is set: fetch the key from Key Vault using `azure-keyvault-secrets` + `azure-identity` (DefaultAzureCredential — works in App Service via Managed Identity, zero secrets needed). Cache in memory after first fetch. (4) App Service: enable system-assigned Managed Identity, grant it `Key Vault Secrets User` role. Remove `APP_ENCRYPTION_KEY` from App Settings. (5) Fallback: if no Key Vault URL, read from env (keeps local dev working). (6) `docs/DEPLOY_AZURE.md` update._
+
+- [ ] `P006` · **[High]** · Log PII scrubbing — strip financial data from structlog output
+  - _Problem: `T027` added structlog but error paths may log `description` (merchant names), `amount`, `category`, or raw SQL params that contain financial data. Logs in Azure are visible to anyone with App Service access and potentially to Sentry._
+  - _Build: (1) `core/logging.py` — add a `PIIScrubber` structlog processor that: replaces any field named `amount`, `balance`, `description`, `merchant`, `account_number` with `[REDACTED]`; truncates `sql` / `query` fields to the first 80 chars (removes values); strips any string matching a card-number pattern (`\b\d{4}[ -]?\d{4}[ -]?\d{4}[ -]?\d{4}\b`). (2) Insert the scrubber into the processor chain in `core/logging.py` before the renderer. (3) Tests: log a record with a `description` field → `[REDACTED]` in output; log a record with `amount=1234.56` → `[REDACTED]`._
+
+- [ ] `P007` · **[High]** · Privacy policy — fill every placeholder, add all third parties
+  - _Problem: `T012` notes "[placeholders] to fill before launch" — never done. Current policy mentions Azure and Anthropic but is missing: Voyage AI (embeddings), Plaid (bank data), Zerion (crypto wallet lookups), ccxt-connected exchanges (user-chosen), Sentry (error traces), and the data residency region._
+  - _Build: Update `web/src/content/PrivacyPolicy.tsx`: (1) Third-party section — add Voyage AI ("transaction descriptions sent for semantic search; Anthropic company"), Plaid ("bank credentials handled in Plaid's interface; never seen by SpendTrail"), Zerion ("public wallet addresses queried for balances"), user-chosen crypto exchange ("your exchange API key is used read-only"), Sentry ("anonymized error stack traces"). (2) Data residency: "All data stored in Microsoft Azure, East US region." (3) Retention: "Transaction data retained for 24 months from upload date; deleted on account deletion." (4) Contact: fill in real email address. (5) Effective date: today._
+
+- [ ] `P008` · **[High]** · Plaid data scope enforcement — transactions only, never auth/identity
+  - _Problem: Plaid supports many "products" — `auth` (can initiate ACH bank transfers), `identity` (returns full name/address/SSN), `investments`, `liabilities`. Requesting only `transactions` is a hard privacy boundary. It must be enforced in code, not just by convention._
+  - _Build: (1) In `api/routes/plaid.py` `link_token` creation, hard-code `products=["transactions"]`. Add a CI test that asserts the Plaid client call never passes any other product. (2) In `PlaidConnector.authenticate()`, verify the item's available products list does not include `auth` — if it does, log a warning and refuse sync. (3) Update `consent.py` disclosure for `plaid_bank` to explicitly state: "SpendTrail requests read-only transaction data only. Payment initiation (ACH/wire) access is never requested." (4) Add to privacy policy._
+
+---
+
+### 🟡 TIER 3 — Medium (after launch, before growth)
+
+- [ ] `P009` · **[Medium]** · Historical data pull cap — 90 days on first sync, user-adjustable
+  - _Problem: Plaid's `transactions_sync` on first call can return years of history. Pulling 5 years of transactions when the app only shows 12 months is unnecessary data exposure — more data held = more data at risk._
+  - _Build: (1) `connections` table: add `sync_lookback_days INT DEFAULT 90` column (migration 016). (2) `PlaidConnector.sync()` — on first sync (cursor=None), pass `start_date = today - lookback_days` to Plaid. Subsequent syncs are incremental (cursor-based, no date filter needed). (3) `ConnectionsTab` — show a "History depth" setting per connection (90 days / 6 months / 1 year / All). (4) `GET /connections/{id}` returns `sync_lookback_days`. `PATCH /connections/{id}` allows updating it._
+
+- [ ] `P010` · **[Medium]** · GDPR data portability — full account export as ZIP
+  - _Problem: T011 handles the right to erasure (delete). GDPR Article 20 also requires the right to portability — the user must be able to download everything SpendTrail holds about them in a machine-readable format. The current Excel export only covers transactions._
+  - _Build: (1) `GET /account/export` — builds a ZIP in memory containing: `transactions.json` (all transactions), `accounts.json`, `debts.json`, `goals.json`, `subscriptions.json`, `manual_entries.json`, `connections.json` (metadata only — no credentials), `tax_tags.json`, `ai_usage.json` (token counts only), `user_profile.json` (email, plan, created_at). (2) StreamingResponse with `Content-Disposition: attachment; filename="spendtrail-export-{date}.zip"`. (3) Frontend: "Download my data" button in Privacy & Data tab (already exists as a danger-zone section). (4) Rate-limit: 1 export per 24 hours per user._
+
+- [ ] `P011` · **[Medium]** · Audit log — immutable record of sensitive data access
+  - _Problem: SpendTrail holds bank-grade financial data. GDPR accountability principle (Art. 5(2)) requires being able to demonstrate what happened to data. Currently there is no record of: who accessed their data, when exports were downloaded, when AI was queried, when connections were linked/unlinked._
+  - _Build: (1) Migration 017: `audit_events` table — `id, user_id, event_type, metadata JSONB, created_at`. RLS: users see only their own rows. No UPDATE/DELETE allowed (append-only). (2) `database/repos/audit_repo.py` — `log_event(conn, user_id, event_type, metadata)`. (3) Instrument key actions: `LOGIN` (Supabase Auth hook or on first JWT validation), `DATA_EXPORT` (portability download), `AI_QUERY` (event type + token count — NOT the prompt or reply text), `CONNECTION_LINKED`, `CONNECTION_UNLINKED`, `ACCOUNT_DELETED`, `STATEMENT_UPLOADED`, `STATEMENT_DELETED`. (4) `GET /account/audit-log` → paginated list (user sees their own events). (5) Display in Privacy & Data tab._
+
+- [ ] `P012` · **[Medium]** · Data retention auto-purge — 24-month rolling window
+  - _Problem: Old transactions and their pgvector embeddings are stored indefinitely. A user who uploads statements for 5 years accumulates data far beyond what the app's 12-month dashboard uses. More data held = more data at risk in a breach._
+  - _Build: (1) Config: `DATA_RETENTION_MONTHS=24` (default). (2) `pipeline/retention.py` — `purge_old_data(user_id)`: deletes transactions (+ cascade: embeddings via FK, connector-sourced via FK) older than `DATA_RETENTION_MONTHS`. Logs purge count. (3) Scheduled sweep: add to `connector-sync.yml` (or new `retention.yml`) — runs monthly, calls `POST /admin/retention/purge` (CONNECTOR_SYNC_TOKEN-guarded, same pattern as sync/all). (4) On account deletion: retention already handles this via cascade — no change needed. (5) Disclose retention period in privacy policy (P007 depends on this number)._
+
+---
+
+### 🟢 TIER 4 — Hardening (before scale)
+
+- [ ] `P013` · **[Low]** · Fernet key rotation — re-encrypt all credentials without downtime
+  - _Problem: If the encryption key is compromised, there is currently no way to rotate it. Rotating means decrypting every `credentials_enc` row with the old key and re-encrypting with a new one._
+  - _Build: (1) `pipeline/crypto.py` — `rotate_credentials_key(conn, old_key, new_key)`: iterate all `connections` rows, decrypt with old, encrypt with new, UPDATE in a single transaction. (2) Admin-only `POST /admin/rotate-encryption-key` — reads `new_key` from request body (passed as a header, not a body field, to avoid access logs), runs rotation, returns count. Requires `ADMIN_TOKEN` env var (separate from sync token). (3) Key rotation runbook in `docs/ENCRYPTION_AT_REST.md`._
+
+- [ ] `P014` · **[Low]** · Credential field masking in ConnectionsTab UI
+  - _Problem: The "Add connection" form in `ConnectionsTab.tsx` shows API key / secret / passphrase in `type="text"` inputs. Anyone looking at the user's screen (shoulder surfing, screen share, screenshot) sees the raw credential._
+  - _Build: In `ConnectionsTab.tsx` — change all credential inputs (Splitwise API key, exchange key, exchange secret, exchange passphrase) to `type="password"`. Add a show/hide toggle (eye icon) using local state. Wallet address stays `type="text"` (it is public). For existing saved connections, show `••••••••` in the display with a "Re-enter to update" UX._
+
+- [ ] `P015` · **[Low]** · RAG vector retention — purge embeddings for deleted transactions
+  - _Problem: The `transaction_embeddings` table (pgvector) has an `ON DELETE CASCADE` FK from `transactions` — so individual transaction deletes cascade. But the retention cron (P012) deletes transactions in bulk, which should cascade correctly. This task verifies the cascade and adds a safety net._
+  - _Build: (1) Add an integration test: insert transaction + embedding → delete transaction → verify embedding row is gone. (2) Add a `cleanup_orphaned_embeddings(conn, user_id)` function in `embedding_repo.py` that deletes embeddings whose `transaction_id` no longer exists (safety net for any FK gap). (3) Call it as a step in `retention.py` after the bulk delete._
+
+- [ ] `P016` · **[Low]** · Suspicious login email alert — notify on new device/location
+  - _Problem: If a user's Supabase account is compromised, they have no way to know until they notice strange transactions. A login-from-new-device alert gives them a chance to catch unauthorized access quickly._
+  - _Build: (1) Supabase supports Auth Hooks (`auth.users` on INSERT into `auth.audit_log_entries`). On login, check the last-known IP stored in `users.last_known_ip`. If the incoming IP is different and the last login was more than 24h ago, send a "New login detected" email via Supabase's email template system. (2) `PATCH /account/profile` — store `last_known_ip` (set by the API on each authenticated request via `request.client.host`). (3) Email template: "A new login to your SpendTrail account was detected from IP {ip} at {time}. If this was not you, change your password immediately."_
 
 ---
 

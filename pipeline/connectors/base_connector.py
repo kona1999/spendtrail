@@ -54,7 +54,7 @@ VALID_CATEGORY_TYPES = ("income", "expense", "movement")
 # Providers SpendTrail intends to support (ADR 0002 D6). Used to validate a
 # connection at link time; the concrete implementation may register later
 # (TC05–TC07), so this is intentionally broader than `available_providers()`.
-KNOWN_PROVIDERS = ("crypto_wallet", "splitwise", "crypto_exchange")
+KNOWN_PROVIDERS = ("plaid_bank", "crypto_wallet", "splitwise", "crypto_exchange")
 
 
 @dataclass

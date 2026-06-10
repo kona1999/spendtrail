@@ -39,7 +39,7 @@ from api.middleware import (
 from api.routes import (
     account, accounts, ai, alerts, analytics, billing, budget, card_accounts,
     connections, debts, exports, forecast, goals, gold, ingest, manual, plan,
-    subscriptions, tax,
+    plaid, subscriptions, tax,
 )
 from api.errors import register_exception_handlers
 from core.logging import configure_logging, get_logger
@@ -110,6 +110,7 @@ _routers = [
     tax.router,
     connections.router,
     card_accounts.router,
+    plaid.router,
 ]
 
 for _router in _routers:

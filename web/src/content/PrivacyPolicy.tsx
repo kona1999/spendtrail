@@ -80,11 +80,24 @@ export default function PrivacyPolicy() {
           <li><span className="text-text">Supabase</span> — authentication.</li>
           <li><span className="text-text">Microsoft Azure</span> — database and encrypted file storage.</li>
           <li>
-            <span className="text-text">Anthropic</span> — only the message text
-            and aggregated financial summaries you choose to send via Ask AI.
-            Anthropic does not train on data sent through the API.
+            <span className="text-text">Anthropic</span> — your transaction
+            history, category totals, and top merchants are sent to Anthropic's
+            Claude API when you use Ask AI. Anthropic does not train on data
+            sent through the API.
+          </li>
+          <li>
+            <span className="text-text">Voyage AI</span> — individual
+            transaction descriptions are sent to Voyage AI to generate
+            embeddings for semantic search (the "Ask AI" feature). Voyage AI is
+            Anthropic's recommended embeddings partner.
           </li>
         </ul>
+        <p className="mt-2">
+          Both Anthropic and Voyage AI are only contacted after you explicitly
+          acknowledge the AI data-sharing disclosure the first time you use Ask
+          AI. You can withdraw this consent at any time by contacting{" "}
+          <span className="text-text">{PRIVACY_CONTACT_EMAIL}</span>.
+        </p>
       </Section>
 
       <Section title="How long we keep it">

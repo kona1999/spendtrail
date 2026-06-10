@@ -20,6 +20,10 @@ from pipeline.llm_analyst import Message, chat
 router = APIRouter(prefix="/ai", tags=["ai"])
 
 
+class ConsentStatus(BaseModel):
+    consented: bool
+
+
 class ChatRequest(BaseModel):
     message: str
     history: list[Message] = []
@@ -49,6 +53,21 @@ class ReindexResponse(BaseModel):
     total: int
 
 
+@router.get("/consent-status")
+def ai_consent_status(user_id: str = Depends(current_user_id)) -> ConsentStatus:
+    """Return whether this user has acknowledged the AI data-sharing disclosure."""
+    with get_conn(user_id) as conn:
+        consented = user_repo.get_ai_consent(conn, user_id)
+    return ConsentStatus(consented=consented)
+
+
+@router.post("/consent", status_code=204)
+def ai_consent_accept(user_id: str = Depends(current_user_id)) -> None:
+    """Record that the user has read and accepted the AI data-sharing disclosure."""
+    with get_conn(user_id) as conn:
+        user_repo.set_ai_consent(conn, user_id)
+
+
 @router.post("/chat")
 def ai_chat(
     req: ChatRequest,
@@ -56,6 +75,15 @@ def ai_chat(
 ) -> ChatResponse:
     if not req.message.strip():
         raise APIError(status.HTTP_422_UNPROCESSABLE_ENTITY, "Message cannot be empty", code="empty_message")
+
+    # Enforce AI consent before any data leaves the server (P001).
+    with get_conn(user_id) as conn:
+        if not user_repo.get_ai_consent(conn, user_id):
+            raise APIError(
+                status.HTTP_403_FORBIDDEN,
+                "You must acknowledge the AI data-sharing disclosure before using Ask AI.",
+                code="ai_consent_required",
+            )
 
     # Enforce the plan-aware monthly token cap before spending anything (T037).
     with get_conn(user_id) as conn:

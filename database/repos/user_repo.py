@@ -272,6 +272,26 @@ def set_plan(conn, user_id: str, plan: str) -> None:
 
 
 # ------------------------------------------------------------------ #
+#  AI CONSENT (P001)                                                   #
+# ------------------------------------------------------------------ #
+def get_ai_consent(conn, user_id: str) -> bool:
+    """Return True if the user has acknowledged the AI data-sharing disclosure."""
+    row = conn.execute(
+        text("SELECT ai_consent_at FROM users WHERE id = :uid"),
+        {"uid": user_id},
+    ).fetchone()
+    return bool(row and row.ai_consent_at)
+
+
+def set_ai_consent(conn, user_id: str) -> None:
+    """Record that the user consented to AI data sharing. Idempotent."""
+    conn.execute(
+        text("UPDATE users SET ai_consent_at = now() WHERE id = :uid AND ai_consent_at IS NULL"),
+        {"uid": user_id},
+    )
+
+
+# ------------------------------------------------------------------ #
 #  GDPR — account lookup + deletion (T011)                            #
 # ------------------------------------------------------------------ #
 def get_auth_info(conn, user_id: str) -> dict | None:

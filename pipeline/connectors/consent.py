@@ -14,6 +14,22 @@ from pipeline.connectors.base_connector import KNOWN_PROVIDERS
 # Keyed by provider. `read_only` mirrors BaseConnector.requires_read_only_key;
 # `stores_secret` mirrors requires_credentials.
 DISCLOSURES: dict[str, dict] = {
+    "plaid_bank": {
+        "title": "Bank account via Plaid",
+        "accesses": [
+            "Transaction history and account balances for the bank accounts you select",
+        ],
+        "stores": [
+            "An encrypted Plaid access token (read-only, scoped to your selected accounts)",
+            "Transactions and balances pulled from your bank",
+        ],
+        "stores_secret": True,
+        "read_only": True,
+        "note": "SpendTrail connects via Plaid — you log in to your bank inside "
+                "Plaid's interface, never on SpendTrail. SpendTrail requests "
+                "read-only transaction data only. Payment initiation (ACH/wire) "
+                "access is never requested.",
+    },
     "crypto_wallet": {
         "title": "Crypto wallet (public address)",
         "accesses": [

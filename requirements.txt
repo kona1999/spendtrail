@@ -28,3 +28,4 @@ voyageai>=0.3
 stripe>=10.0
 ccxt>=4.3
 redis>=5.0
+plaid-python>=9.0.0

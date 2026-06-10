@@ -47,3 +47,4 @@ __all__ = [
 from pipeline.connectors import crypto_wallet  # noqa: E402,F401
 from pipeline.connectors import splitwise  # noqa: E402,F401
 from pipeline.connectors import crypto_exchange  # noqa: E402,F401
+from pipeline.connectors import plaid  # noqa: E402,F401
