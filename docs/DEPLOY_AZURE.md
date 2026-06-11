@@ -180,12 +180,16 @@ az webapp config appsettings set \
     APP_URL="https://${APP}.azurewebsites.net" \
     CONNECTOR_SYNC_TOKEN="<random-hex>" \
     WALLET_API_KEY="" \
+    ADMIN_TOKEN="<random-hex>" \
+    RESEND_API_KEY="" \
+    LOGIN_ALERT_FROM="SpendTrail <noreply@spendtrail.app>" \
     WEBSITES_PORT="8000"
 ```
 
-> **Migrations 012 + 013** (external connectors + connection balances) apply
-> automatically on the next deploy via the container's `python -m database.migrate`
-> boot step. No manual action.
+> **Pending migrations** (external connectors + connection balances through
+> `020_login_security`, incl. audit log, sync-lookback, export rate-limit, and
+> login-security columns) apply automatically on the next deploy via the
+> container's `python -m database.migrate` boot step. No manual action.
 
 Where to find each value:
 | Setting | Source |
@@ -195,8 +199,12 @@ Where to find each value:
 | `SUPABASE_URL` / `SUPABASE_ANON_KEY` | Supabase dashboard → Project settings → API |
 | `SUPABASE_JWT_SECRET` | Supabase dashboard → Project settings → API → JWT secret |
 | `APP_ENCRYPTION_KEY` | Generate: `python -c "import secrets; print(secrets.token_urlsafe(48))"` |
-| `CONNECTOR_SYNC_TOKEN` | Shared secret guarding the connector sweep (ADR 0002). Generate: `openssl rand -hex 32`. Must match the `CONNECTOR_SYNC_TOKEN` GitHub Secret used by `.github/workflows/connector-sync.yml`. Leave unset to disable the scheduled sweep entirely (endpoint returns 404). |
+| `CONNECTOR_SYNC_TOKEN` | Shared secret guarding the connector sweep **and** the retention purge (ADR 0002; P012). Generate: `openssl rand -hex 32`. Must match the `CONNECTOR_SYNC_TOKEN` GitHub Secret used by `.github/workflows/connector-sync.yml` and `.github/workflows/retention.yml`. Leave unset to disable both scheduled jobs entirely (endpoints return 404). |
 | `WALLET_API_KEY` | Holdings-provider key for the crypto wallet connector (ADR 0002, default provider Zerion — `WALLET_PROVIDER` overrides). Leave unset to no-op (wallets resolve to zero balances). Get one from the [Zerion API](https://zerion.io/api). |
+| `DATA_RETENTION_MONTHS` | _(optional)_ Months of transaction history to keep before the monthly purge deletes it (P012). Default `24` (matches the privacy policy). Set `0` to disable purging. |
+| `ADMIN_TOKEN` | Secret guarding the encryption-key rotation endpoint `POST /admin/rotate-encryption-key` (P013). **Separate** from `CONNECTOR_SYNC_TOKEN`. Generate: `openssl rand -hex 32`. Leave unset to disable the endpoint (returns 404). See `docs/ENCRYPTION_AT_REST.md` for the rotation runbook. |
+| `RESEND_API_KEY` | _(optional)_ Transactional-email key for new-login alerts (P016). Leave unset to disable the email (the new-device check still runs and is logged, just sends nothing). Get one from [Resend](https://resend.com). |
+| `LOGIN_ALERT_FROM` | _(optional)_ From-address for the new-login alert email (P016). Default `SpendTrail <noreply@spendtrail.app>`. Must be a verified sender on your email provider. |
 
 ---
 
@@ -214,8 +222,8 @@ Go to: **GitHub repo → Settings → Secrets and variables → Actions → New 
 | `AZURE_CREDENTIALS` | Service principal JSON — see below |
 | `AZURE_APP_SERVICE_NAME` | `spendtrail-app` |
 | `AZURE_RESOURCE_GROUP` | `spendtrail-rg` |
-| `APP_BASE_URL` | `https://spendtrail-app.azurewebsites.net` (no trailing slash) — used by `connector-sync.yml` |
-| `CONNECTOR_SYNC_TOKEN` | Same value as the `CONNECTOR_SYNC_TOKEN` App Service setting — used by `connector-sync.yml` |
+| `APP_BASE_URL` | `https://spendtrail-app.azurewebsites.net` (no trailing slash) — used by `connector-sync.yml` + `retention.yml` |
+| `CONNECTOR_SYNC_TOKEN` | Same value as the `CONNECTOR_SYNC_TOKEN` App Service setting — used by `connector-sync.yml` + `retention.yml` |
 
 **Creating the service principal** (`AZURE_CREDENTIALS`):
 

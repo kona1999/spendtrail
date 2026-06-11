@@ -110,3 +110,29 @@ def count_embeddings(conn, user_id: str) -> int:
         {"uid": user_id},
     ).fetchone()
     return int(row.n) if row else 0
+
+
+def cleanup_orphaned_embeddings(conn, user_id: str) -> int:
+    """
+    Delete this user's embeddings whose transaction no longer exists (P015).
+
+    `transaction_embeddings.transaction_id` is ON DELETE CASCADE from
+    `transactions` (migration 007), so deleting a transaction — individually or
+    in bulk via the retention sweep (P012) — already removes its embedding. This
+    is a belt-and-suspenders safety net: it catches any orphan a future code path
+    might leave behind if a transaction were ever removed without the cascade
+    firing. Normally finds nothing (returns 0).
+
+    Explicit user_id filter (not just RLS) — the prod app role bypasses RLS, so
+    isolation must live in the WHERE clause.
+    """
+    return conn.execute(
+        text(
+            "DELETE FROM transaction_embeddings te "
+            "WHERE te.user_id = :uid "
+            "AND NOT EXISTS ("
+            "  SELECT 1 FROM transactions t WHERE t.id = te.transaction_id"
+            ")"
+        ),
+        {"uid": str(user_id)},
+    ).rowcount

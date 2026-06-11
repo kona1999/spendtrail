@@ -179,6 +179,49 @@ Run the script with **both keys** set in env, redeploy with **only the
 new key**, then delete the old key from the secret store. Plan for a
 short read-only window if you have a lot of users.
 
+### Rotating the connector-credential key (P013)
+
+Connector credentials (Plaid access tokens, Splitwise/exchange read-only
+API keys) live in `connections.credentials_enc`, encrypted with the
+**Fernet** key resolved by `pipeline/crypto.py`
+(`SPENDTRAIL-ENCRYPTION-KEY` in Key Vault, or `SPENDTRAIL_ENCRYPTION_KEY`
+in env). This is a *different* secret from `APP_ENCRYPTION_KEY` above.
+
+If this key is suspected compromised, rotate it without downtime:
+
+1. **Generate a new key** and keep it handy:
+   ```bash
+   python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+   ```
+2. **Set `ADMIN_TOKEN`** in App Service config (a long random string,
+   separate from `CONNECTOR_SYNC_TOKEN`). The rotation endpoint 404s until
+   this is set, so it can't be probed.
+3. **Re-encrypt the database** by calling the admin endpoint. The new key
+   goes in a *header*, never the body, so it stays out of access logs:
+   ```bash
+   curl -X POST https://<app>/api/admin/rotate-encryption-key \
+        -H "X-Admin-Token: $ADMIN_TOKEN" \
+        -H "X-New-Encryption-Key: <new-fernet-key>"
+   # → {"rotated": N, "skipped": 0, "total": N}
+   ```
+   This decrypts every `credentials_enc` row with the *current* key and
+   re-encrypts it with the new one, in a single all-or-nothing transaction
+   (`crypto.rotate_credentials_key`). A wrong current key aborts with
+   `409 rotation_failed` and changes nothing.
+4. **Swap the secret store** — set `SPENDTRAIL-ENCRYPTION-KEY` (Key Vault)
+   or `SPENDTRAIL_ENCRYPTION_KEY` (env) to the new key — and **redeploy**.
+
+   ⚠️ Between steps 3 and 4 the running process still holds the OLD key, so
+   it can no longer decrypt the just-rotated rows: connector **syncs will
+   fail to read credentials** until the redeploy picks up the new key. Do
+   step 4 immediately after step 3. User logins, dashboards, and uploads
+   are unaffected (they don't touch `credentials_enc`).
+5. **Revoke the old key** from the secret store once the new deploy is
+   confirmed healthy.
+
+Because rotation is idempotent (rows already under the new key are counted
+as `skipped`), a re-run after an interrupted rotation is safe.
+
 ### If you lose the key
 
 Mobile numbers become unreadable forever. The rest of the user record

@@ -17,6 +17,7 @@ from pathlib import Path
 import pandas as pd
 from cryptography.fernet import Fernet, InvalidToken
 from dotenv import load_dotenv
+from sqlalchemy import text
 
 _ENV_FILE = Path(__file__).parent.parent / ".env"
 
@@ -30,11 +31,14 @@ _KV_SECRET_NAME = "SPENDTRAIL-ENCRYPTION-KEY"
 _fernet: Fernet | None = None   # module-level cache
 
 
-def _get_fernet() -> Fernet:
-    global _fernet
-    if _fernet is not None:
-        return _fernet
+def _resolve_key() -> str:
+    """
+    Resolve the active Fernet key string: Key Vault → env → (dev only) generate.
 
+    Returns the key as a string (the same value Fernet was built from). Used by
+    `_get_fernet()` and by `current_key()` (the rotation runbook seeds the OLD
+    key from here).
+    """
     load_dotenv(_ENV_FILE, override=False)
 
     # Prefer Key Vault when AZURE_KEY_VAULT_URL is configured.
@@ -64,8 +68,23 @@ def _get_fernet() -> Fernet:
             f.write(f"\n# Data encryption key — DO NOT SHARE OR DELETE\n{_KEY_VAR}={key}\n")
         os.environ[_KEY_VAR] = key
 
-    _fernet = Fernet(key.encode())
+    return key
+
+
+def _get_fernet() -> Fernet:
+    global _fernet
+    if _fernet is not None:
+        return _fernet
+    _fernet = Fernet(_resolve_key().encode())
     return _fernet
+
+
+def current_key() -> str:
+    """
+    The active Fernet key string. The rotation runbook (P013) uses this to seed
+    the OLD key when re-encrypting credentials — see rotate_credentials_key().
+    """
+    return _resolve_key()
 
 
 # ------------------------------------------------------------------ #
@@ -148,3 +167,65 @@ def write_df(df: pd.DataFrame, path: Path) -> None:
     """Encrypt and write a DataFrame as CSV."""
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(encrypt_bytes(df.to_csv(index=False).encode()))
+
+
+# ------------------------------------------------------------------ #
+#  KEY ROTATION (P013)                                                #
+# ------------------------------------------------------------------ #
+def rotate_credentials_key(conn, old_key: str, new_key: str) -> dict[str, int]:
+    """
+    Re-encrypt every ``connections.credentials_enc`` from *old_key* → *new_key*,
+    inside the caller's transaction (all-or-nothing — if any row fails, the whole
+    UPDATE set rolls back so we never half-rotate).
+
+    Works at the byte level: decrypt the stored Fernet token with the old key and
+    re-encrypt the raw bytes with the new key. No JSON round-trip, so the exact
+    plaintext is preserved regardless of its shape. NULL-credential rows (e.g. a
+    public crypto wallet) are skipped — there's nothing to rotate.
+
+    Idempotent-safe: a row that is already readable under *new_key* (e.g. left
+    over from an interrupted prior run) is counted as ``skipped`` rather than
+    re-wrapped. A row that decrypts under NEITHER key aborts the rotation — that
+    means *old_key* is wrong and continuing would silently lose data.
+
+    Returns ``{"rotated", "skipped", "total"}``.
+    """
+    f_old = Fernet(old_key.encode())
+    f_new = Fernet(new_key.encode())
+
+    rows = conn.execute(
+        text(
+            "SELECT id, credentials_enc FROM connections "
+            "WHERE credentials_enc IS NOT NULL"
+        )
+    ).fetchall()
+
+    rotated = skipped = 0
+    for row in rows:
+        token = row.credentials_enc.encode("ascii")
+        try:
+            plaintext = f_old.decrypt(token)
+        except InvalidToken:
+            # Not readable under the old key. If it's already under the new key,
+            # a previous (interrupted) rotation got here first — leave it. If not,
+            # the supplied old key is wrong: abort rather than corrupt the table.
+            try:
+                f_new.decrypt(token)
+                skipped += 1
+                continue
+            except InvalidToken:
+                raise ValueError(
+                    f"connection {row.id} could not be decrypted with the provided "
+                    "old key — refusing to partially rotate. No rows were changed."
+                )
+        new_token = f_new.encrypt(plaintext).decode("ascii")
+        conn.execute(
+            text(
+                "UPDATE connections SET credentials_enc = :ct, updated_at = now() "
+                "WHERE id = :id"
+            ),
+            {"ct": new_token, "id": str(row.id)},
+        )
+        rotated += 1
+
+    return {"rotated": rotated, "skipped": skipped, "total": len(rows)}

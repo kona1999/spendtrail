@@ -295,6 +295,68 @@ def set_ai_consent(conn, user_id: str) -> None:
 # ------------------------------------------------------------------ #
 #  GDPR — account lookup + deletion (T011)                            #
 # ------------------------------------------------------------------ #
+def get_profile(conn, user_id: str) -> dict | None:
+    """Return {email, plan, created_at} for the data-portability export (P010)."""
+    row = conn.execute(
+        text("SELECT email, plan, created_at FROM users WHERE id = :uid"),
+        {"uid": user_id},
+    ).fetchone()
+    if not row:
+        return None
+    return {
+        "email":      row.email,
+        "plan":       row.plan or "free",
+        "created_at": row.created_at.isoformat() if row.created_at else None,
+    }
+
+
+def get_last_export_at(conn, user_id: str):
+    """Timestamp of the user's last data export, or None. Drives the 24h rate-limit (P010)."""
+    row = conn.execute(
+        text("SELECT last_export_at FROM users WHERE id = :uid"),
+        {"uid": user_id},
+    ).fetchone()
+    return row.last_export_at if row else None
+
+
+def touch_last_export_at(conn, user_id: str) -> None:
+    """Stamp the user's last-export time to now() (P010)."""
+    conn.execute(
+        text("UPDATE users SET last_export_at = now() WHERE id = :uid"),
+        {"uid": user_id},
+    )
+
+
+# ------------------------------------------------------------------ #
+#  LOGIN SECURITY (P016)                                              #
+# ------------------------------------------------------------------ #
+def get_login_meta(conn, user_id: str) -> dict | None:
+    """
+    Return {email, last_known_ip, last_login_at} for new-device detection (P016),
+    or None if the user doesn't exist. last_known_ip is NULL until the first
+    sign-in seeds it.
+    """
+    row = conn.execute(
+        text("SELECT email, last_known_ip, last_login_at FROM users WHERE id = :uid"),
+        {"uid": user_id},
+    ).fetchone()
+    if not row:
+        return None
+    return {
+        "email":         row.email,
+        "last_known_ip": row.last_known_ip,
+        "last_login_at": row.last_login_at,
+    }
+
+
+def update_login_meta(conn, user_id: str, ip: str | None) -> None:
+    """Record the current sign-in's IP + timestamp as the new baseline (P016)."""
+    conn.execute(
+        text("UPDATE users SET last_known_ip = :ip, last_login_at = now() WHERE id = :uid"),
+        {"ip": ip, "uid": user_id},
+    )
+
+
 def get_auth_info(conn, user_id: str) -> dict | None:
     """
     Return {email, supabase_id} for a user, or None if not found.

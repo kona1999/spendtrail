@@ -6,6 +6,9 @@ import {
   Building2,
   CheckCircle2,
   Clock3,
+  Eye,
+  EyeOff,
+  KeyRound,
   Plus,
   Plug,
   RefreshCw,
@@ -16,7 +19,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { ConnectionInput, ConsentDisclosure } from "../lib/api";
+import { Connection, ConnectionInput, ConsentDisclosure, LOOKBACK_OPTIONS } from "../lib/api";
 import { usePlan } from "../hooks/usePlan";
 import {
   useConnections,
@@ -25,6 +28,7 @@ import {
   useDeleteConnection,
   useSyncAll,
   useSyncConnection,
+  useUpdateLookback,
 } from "../hooks/useConnections";
 import PlaidLink from "../components/PlaidLink";
 
@@ -109,6 +113,57 @@ function SummaryTile({
       <div className="text-[10px] font-semibold uppercase tracking-widest text-muted">{label}</div>
       <div className={`mt-1 text-2xl font-bold tnum ${toneClass}`}>{value}</div>
     </div>
+  );
+}
+
+/** ─────────────── Credential input with show/hide toggle (P014) ─────────────── */
+function CredentialField({
+  field,
+  value,
+  onChange,
+}: {
+  field: FieldDef;
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  const [reveal, setReveal] = useState(false);
+  const isSecret = (field.type ?? "text") === "password";
+  // Secret fields render masked by default; the eye toggle flips to plain text.
+  const inputType = isSecret && !reveal ? "password" : "text";
+
+  return (
+    <label className="block">
+      <div className="text-xs text-muted mb-1">
+        {field.label}
+        {!field.optional && " *"}
+      </div>
+      <div className="relative">
+        <input
+          type={inputType}
+          required={!field.optional}
+          autoComplete="off"
+          autoCorrect="off"
+          spellCheck={false}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          className={`w-full ${isSecret ? "pr-10" : ""}`}
+          placeholder={field.placeholder}
+        />
+        {isSecret && (
+          <button
+            type="button"
+            onClick={() => setReveal((r) => !r)}
+            tabIndex={-1}
+            aria-label={reveal ? "Hide value" : "Show value"}
+            title={reveal ? "Hide" : "Show"}
+            className="absolute inset-y-0 right-0 flex items-center px-3 text-muted hover:text-text"
+          >
+            {reveal ? <EyeOff className="h-4 w-4" aria-hidden /> : <Eye className="h-4 w-4" aria-hidden />}
+          </button>
+        )}
+      </div>
+      {field.hint && <div className="text-xs text-muted mt-1">{field.hint}</div>}
+    </label>
   );
 }
 
@@ -211,22 +266,12 @@ function AddForm({
           />
         </label>
         {meta.fields.map((f) => (
-          <label className="block" key={f.key}>
-            <div className="text-xs text-muted mb-1">
-              {f.label}
-              {!f.optional && " *"}
-            </div>
-            <input
-              type={f.type ?? "text"}
-              required={!f.optional}
-              autoComplete="off"
-              value={values[f.key] ?? ""}
-              onChange={(e) => setValues({ ...values, [f.key]: e.target.value })}
-              className="w-full"
-              placeholder={f.placeholder}
-            />
-            {f.hint && <div className="text-xs text-muted mt-1">{f.hint}</div>}
-          </label>
+          <CredentialField
+            key={f.key}
+            field={f}
+            value={values[f.key] ?? ""}
+            onChange={(v) => setValues({ ...values, [f.key]: v })}
+          />
         ))}
       </div>
 
@@ -256,6 +301,28 @@ function AddForm({
         </button>
       </div>
     </form>
+  );
+}
+
+/** ─────────────── Per-connection history-depth cap (P009) ─────────────── */
+function HistoryDepth({ connection }: { connection: Connection }) {
+  const mut = useUpdateLookback();
+  return (
+    <label className="ml-auto flex items-center gap-2 text-xs text-muted">
+      <span className="whitespace-nowrap">History depth</span>
+      <select
+        value={connection.sync_lookback_days}
+        disabled={mut.isPending}
+        onChange={(e) => mut.mutate({ id: connection.id, days: Number(e.target.value) })}
+        className="text-xs"
+        title="How far back to pull transactions on first sync. Lower keeps less data."
+      >
+        {LOOKBACK_OPTIONS.map((o) => (
+          <option key={o.value} value={o.value}>{o.label}</option>
+        ))}
+      </select>
+      {mut.isError && <span className="text-danger">{ApiError(mut.error)}</span>}
+    </label>
   );
 }
 
@@ -409,6 +476,18 @@ export default function ConnectionsTab() {
                         <span>{meta?.label ?? c.provider}</span>
                         <span className="h-1 w-1 rounded-full bg-muted/50" aria-hidden />
                         <span>Last synced {relTime(c.last_synced_at)}</span>
+                        {c.has_credentials && (
+                          <>
+                            <span className="h-1 w-1 rounded-full bg-muted/50" aria-hidden />
+                            <span
+                              className="inline-flex items-center gap-1"
+                              title="Credentials are stored encrypted and never displayed. Unlink and re-link to change them."
+                            >
+                              <KeyRound className="h-3 w-3" aria-hidden />
+                              ••••••••
+                            </span>
+                          </>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -454,6 +533,7 @@ export default function ConnectionsTab() {
                     <Trash2 className="h-3.5 w-3.5" aria-hidden />
                     {deletingThis ? "Unlinking..." : "Unlink"}
                   </button>
+                  {c.provider === "plaid_bank" && <HistoryDepth connection={c} />}
                 </div>
               </div>
             );
