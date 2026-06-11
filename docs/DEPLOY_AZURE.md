@@ -183,6 +183,10 @@ az webapp config appsettings set \
     ADMIN_TOKEN="<random-hex>" \
     RESEND_API_KEY="" \
     LOGIN_ALERT_FROM="SpendTrail <noreply@spendtrail.app>" \
+    PLAID_ENV="production" \
+    PLAID_CLIENT_ID="<plaid-client-id>" \
+    PLAID_SECRET="<plaid-production-secret>" \
+    PLAID_WEBHOOK_URL="https://${APP}.azurewebsites.net/api/plaid/webhook" \
     WEBSITES_PORT="8000"
 ```
 
@@ -205,6 +209,9 @@ Where to find each value:
 | `ADMIN_TOKEN` | Secret guarding the encryption-key rotation endpoint `POST /admin/rotate-encryption-key` (P013). **Separate** from `CONNECTOR_SYNC_TOKEN`. Generate: `openssl rand -hex 32`. Leave unset to disable the endpoint (returns 404). See `docs/ENCRYPTION_AT_REST.md` for the rotation runbook. |
 | `RESEND_API_KEY` | _(optional)_ Transactional-email key for new-login alerts (P016). Leave unset to disable the email (the new-device check still runs and is logged, just sends nothing). Get one from [Resend](https://resend.com). |
 | `LOGIN_ALERT_FROM` | _(optional)_ From-address for the new-login alert email (P016). Default `SpendTrail <noreply@spendtrail.app>`. Must be a verified sender on your email provider. |
+| `PLAID_ENV` | Plaid environment: `sandbox` (test data; rejects real phone numbers) or `production` (real banks — requires Plaid Production access approval). Legacy alias `PLAID_HOST` is still honored. |
+| `PLAID_CLIENT_ID` / `PLAID_SECRET` | Plaid Dashboard → Developers → Keys. **Secret is per-environment** — use the production secret when `PLAID_ENV=production`. |
+| `PLAID_WEBHOOK_URL` | Public URL Plaid posts webhooks to (re-auth + transaction alerts, P004). Set to `https://<app>/api/plaid/webhook`. Also add this URL under Plaid Dashboard → Developers → Webhooks. |
 
 ---
 

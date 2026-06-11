@@ -459,6 +459,54 @@ def test_link_token_create_only_requests_transactions():
             f"link_token_create must not request the '{product}' product"
 
 
+# ── Environment resolution (sandbox ↔ production) ─────────────────────────
+def test_plaid_host_resolves_env(monkeypatch):
+    from pipeline.connectors import plaid as plaid_mod
+    monkeypatch.setenv("PLAID_ENV", "production")
+    monkeypatch.delenv("PLAID_HOST", raising=False)
+    assert plaid_mod._plaid_host() == "https://production.plaid.com"
+
+
+def test_plaid_host_accepts_legacy_PLAID_HOST_alias(monkeypatch):
+    """Older .env files set PLAID_HOST; it must still switch environments."""
+    from pipeline.connectors import plaid as plaid_mod
+    monkeypatch.delenv("PLAID_ENV", raising=False)
+    monkeypatch.setenv("PLAID_HOST", "production")
+    assert plaid_mod._plaid_host() == "https://production.plaid.com"
+
+
+def test_plaid_host_defaults_to_sandbox(monkeypatch):
+    from pipeline.connectors import plaid as plaid_mod
+    monkeypatch.delenv("PLAID_ENV", raising=False)
+    monkeypatch.delenv("PLAID_HOST", raising=False)
+    assert plaid_mod._plaid_host() == "https://sandbox.plaid.com"
+
+
+def test_plaid_env_wins_over_legacy_host(monkeypatch):
+    from pipeline.connectors import plaid as plaid_mod
+    monkeypatch.setenv("PLAID_ENV", "sandbox")
+    monkeypatch.setenv("PLAID_HOST", "production")
+    assert plaid_mod._plaid_host() == "https://sandbox.plaid.com"
+
+
+def test_webhook_url_reads_env(monkeypatch):
+    from pipeline.connectors import plaid as plaid_mod
+    monkeypatch.setenv("PLAID_WEBHOOK_URL", "https://app.example/api/plaid/webhook")
+    assert plaid_mod._webhook_url() == "https://app.example/api/plaid/webhook"
+    monkeypatch.delenv("PLAID_WEBHOOK_URL", raising=False)
+    assert plaid_mod._webhook_url() == ""
+
+
+def test_link_token_create_registers_webhook_when_configured():
+    """CI guard: the webhook is wired into link_token_create (P004) and gated
+    on PLAID_WEBHOOK_URL so sandbox without a webhook still works."""
+    import inspect
+
+    src = inspect.getsource(PlaidClient.link_token_create)
+    assert "_webhook_url()" in src
+    assert 'kwargs["webhook"]' in src
+
+
 def test_authenticate_passes_when_only_transactions():
     """authenticate() accepts an item whose products list is just transactions."""
     c = PlaidConnector()

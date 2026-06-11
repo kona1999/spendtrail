@@ -46,7 +46,11 @@ _ENV_MAP = {
 
 
 def _plaid_host() -> str:
-    env = os.getenv("PLAID_ENV", "sandbox").strip().lower()
+    # PLAID_ENV is canonical; PLAID_HOST is accepted as a legacy alias (older
+    # .env files used that name). Either holds sandbox|development|production.
+    # Without this alias, a PLAID_HOST=production setting would be silently
+    # ignored and the app would stay on sandbox.
+    env = (os.getenv("PLAID_ENV") or os.getenv("PLAID_HOST") or "sandbox").strip().lower()
     return _ENV_MAP.get(env, _ENV_MAP["sandbox"])
 
 
@@ -56,6 +60,13 @@ def _client_id() -> str:
 
 def _secret() -> str:
     return os.getenv("PLAID_SECRET", "")
+
+
+def _webhook_url() -> str:
+    """Public URL Plaid POSTs item/transaction webhooks to (P004). Optional —
+    when unset, no per-item webhook is registered at link time (it can still be
+    set globally in the Plaid Dashboard)."""
+    return os.getenv("PLAID_WEBHOOK_URL", "").strip()
 
 
 # ── Category mapping ──────────────────────────────────────────────────
@@ -185,7 +196,7 @@ class PlaidClient:
         from plaid.model.products import Products  # noqa: PLC0415
         from plaid.model.country_code import CountryCode  # noqa: PLC0415
 
-        req = LinkTokenCreateRequest(
+        kwargs: dict[str, Any] = dict(
             client_name="SpendTrail",
             language="en",
             country_codes=[CountryCode("US")],
@@ -193,7 +204,13 @@ class PlaidClient:
             # Hard-coded: transactions ONLY — never auth, identity, investments.
             products=[Products("transactions")],
         )
-        return self._get_api().link_token_create(req)
+        # Register the webhook for this item so Plaid pushes transaction updates
+        # and LOGIN_REQUIRED / item-error events (P004). Optional in sandbox;
+        # set PLAID_WEBHOOK_URL in production (or configure it in the Dashboard).
+        webhook = _webhook_url()
+        if webhook:
+            kwargs["webhook"] = webhook
+        return self._get_api().link_token_create(LinkTokenCreateRequest(**kwargs))
 
     def item_public_token_exchange(self, public_token: str) -> Any:
         from plaid.model.item_public_token_exchange_request import ItemPublicTokenExchangeRequest  # noqa: PLC0415
