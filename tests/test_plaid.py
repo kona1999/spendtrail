@@ -507,6 +507,24 @@ def test_link_token_create_registers_webhook_when_configured():
     assert 'kwargs["webhook"]' in src
 
 
+def test_redirect_uri_reads_env(monkeypatch):
+    from pipeline.connectors import plaid as plaid_mod
+    monkeypatch.setenv("PLAID_REDIRECT_URI", "https://app.example/dashboard/connections")
+    assert plaid_mod._redirect_uri() == "https://app.example/dashboard/connections"
+    monkeypatch.delenv("PLAID_REDIRECT_URI", raising=False)
+    assert plaid_mod._redirect_uri() == ""
+
+
+def test_link_token_create_sends_redirect_uri_when_configured():
+    """CI guard: OAuth redirect_uri is wired into link_token_create and gated on
+    PLAID_REDIRECT_URI (so sandbox / non-OAuth flows are unaffected when unset)."""
+    import inspect
+
+    src = inspect.getsource(PlaidClient.link_token_create)
+    assert "_redirect_uri()" in src
+    assert 'kwargs["redirect_uri"]' in src
+
+
 def test_authenticate_passes_when_only_transactions():
     """authenticate() accepts an item whose products list is just transactions."""
     c = PlaidConnector()

@@ -69,6 +69,20 @@ def _webhook_url() -> str:
     return os.getenv("PLAID_WEBHOOK_URL", "").strip()
 
 
+def _redirect_uri() -> str:
+    """
+    OAuth redirect URI for major banks (Chase, BofA, Wells Fargo, …). Those
+    institutions send the user to the bank's own site and bounce back to this
+    URI; Plaid requires it be passed at link-token time AND registered (exact
+    match, no query/fragment) under Plaid Dashboard → Developers → API.
+
+    Optional: unset → no redirect_uri sent, which is fine for sandbox and for
+    non-OAuth institutions. Point it at the Connections page, e.g.
+    https://<app>/dashboard/connections.
+    """
+    return os.getenv("PLAID_REDIRECT_URI", "").strip()
+
+
 # ── Category mapping ──────────────────────────────────────────────────
 # Maps Plaid personal_finance_category.primary values (or legacy category[0])
 # to SpendTrail canonical categories.
@@ -210,6 +224,11 @@ class PlaidClient:
         webhook = _webhook_url()
         if webhook:
             kwargs["webhook"] = webhook
+        # OAuth redirect for major banks (P003 follow-up). Must be a registered
+        # URI in the Plaid Dashboard; the frontend resumes Link on return.
+        redirect_uri = _redirect_uri()
+        if redirect_uri:
+            kwargs["redirect_uri"] = redirect_uri
         return self._get_api().link_token_create(LinkTokenCreateRequest(**kwargs))
 
     def item_public_token_exchange(self, public_token: str) -> Any:

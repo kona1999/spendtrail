@@ -354,7 +354,13 @@ export default function ConnectionsTab() {
   const deleteMut = useDeleteConnection();
   const syncMut = useSyncConnection();
   const syncAllMut = useSyncAll();
-  const [addMode, setAddMode] = useState<AddMode>("none");
+  // After an OAuth bank bounces the user back, the page reloads fresh — re-open
+  // the Plaid panel so PlaidLink can resume the in-flight Link session.
+  const [addMode, setAddMode] = useState<AddMode>(
+    typeof window !== "undefined" && window.location.search.includes("oauth_state_id=")
+      ? "plaid"
+      : "none",
+  );
 
   if (planQ.isLoading) return <div className="panel text-muted">Loading…</div>;
   if (!isPro) return <ProGate />;

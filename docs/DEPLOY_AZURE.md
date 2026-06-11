@@ -187,6 +187,7 @@ az webapp config appsettings set \
     PLAID_CLIENT_ID="<plaid-client-id>" \
     PLAID_SECRET="<plaid-production-secret>" \
     PLAID_WEBHOOK_URL="https://${APP}.azurewebsites.net/api/plaid/webhook" \
+    PLAID_REDIRECT_URI="https://${APP}.azurewebsites.net/dashboard/connections" \
     WEBSITES_PORT="8000"
 ```
 
@@ -212,6 +213,7 @@ Where to find each value:
 | `PLAID_ENV` | Plaid environment: `sandbox` (test data; rejects real phone numbers) or `production` (real banks — requires Plaid Production access approval). Legacy alias `PLAID_HOST` is still honored. |
 | `PLAID_CLIENT_ID` / `PLAID_SECRET` | Plaid Dashboard → Developers → Keys. **Secret is per-environment** — use the production secret when `PLAID_ENV=production`. |
 | `PLAID_WEBHOOK_URL` | Public URL Plaid posts webhooks to (re-auth + transaction alerts, P004). Set to `https://<app>/api/plaid/webhook`. Also add this URL under Plaid Dashboard → Developers → Webhooks. |
+| `PLAID_REDIRECT_URI` | _(production, OAuth banks)_ Required so major banks (Chase, BofA, Wells Fargo…) can redirect back. Set to `https://<app>/dashboard/connections` and register the **exact** same URI under Plaid Dashboard → Developers → API → Allowed redirect URIs. Unset is fine for sandbox / non-OAuth banks. |
 
 ---
 

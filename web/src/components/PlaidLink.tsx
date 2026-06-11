@@ -1,5 +1,5 @@
-import { useState, useCallback } from "react";
-import { usePlaidLink } from "react-plaid-link";
+import { useState, useCallback, useEffect } from "react";
+import { usePlaidLink, type PlaidLinkOptions } from "react-plaid-link";
 import { useQueryClient } from "@tanstack/react-query";
 import { Building2, ShieldCheck, X } from "lucide-react";
 import { fetchPlaidLinkToken, exchangePlaidToken } from "../lib/api";
@@ -11,11 +11,36 @@ interface Props {
 
 type Step = "consent" | "loading_token" | "ready" | "exchanging" | "error";
 
+// The link_token must survive the full-page redirect to the bank's OAuth site
+// and back, so we stash it here before opening Plaid and read it on return.
+const OAUTH_TOKEN_KEY = "spendtrail.plaid.oauthLinkToken";
+
+// Plaid appends ?oauth_state_id=... when bouncing the user back from an OAuth
+// bank. Its presence on load means we're resuming an in-flight Link session.
+function isOAuthRedirect(): boolean {
+  return typeof window !== "undefined" && window.location.search.includes("oauth_state_id=");
+}
+
+// Strip the oauth_state_id query so a refresh doesn't try to resume again.
+function clearOAuthQuery() {
+  if (typeof window === "undefined") return;
+  window.history.replaceState({}, "", window.location.pathname + window.location.hash);
+}
+
 export default function PlaidLink({ onDone, onCancel }: Props) {
   const qc = useQueryClient();
-  const [step, setStep] = useState<Step>("consent");
-  const [linkToken, setLinkToken] = useState<string | null>(null);
+
+  const resuming = isOAuthRedirect();
+  const resumeToken = resuming ? localStorage.getItem(OAUTH_TOKEN_KEY) : null;
+
+  const [step, setStep] = useState<Step>(resuming && resumeToken ? "ready" : "consent");
+  const [linkToken, setLinkToken] = useState<string | null>(resumeToken);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const finish = useCallback(() => {
+    localStorage.removeItem(OAUTH_TOKEN_KEY);
+    clearOAuthQuery();
+  }, []);
 
   const onSuccess = useCallback(
     async (public_token: string) => {
@@ -25,6 +50,7 @@ export default function PlaidLink({ onDone, onCancel }: Props) {
         qc.invalidateQueries({ queryKey: ["connections"] });
         qc.invalidateQueries({ queryKey: ["net_worth"] });
         qc.invalidateQueries({ queryKey: ["gold"] });
+        finish();
         onDone();
       } catch (err) {
         const e = err as { response?: { data?: { error?: { message?: string } } }; message?: string };
@@ -32,22 +58,45 @@ export default function PlaidLink({ onDone, onCancel }: Props) {
         setStep("error");
       }
     },
-    [qc, onDone],
+    [qc, onDone, finish],
   );
 
-  const { open, ready } = usePlaidLink({
+  const config: PlaidLinkOptions = {
     token: linkToken ?? "",
     onSuccess,
     onExit: () => {
       if (step !== "exchanging") setStep("ready");
+      // If the user backed out of an OAuth resume, drop the stale state.
+      if (resuming) finish();
     },
-  });
+  };
+  // Only set on the OAuth return leg — Plaid uses it to resume the session.
+  if (resuming) config.receivedRedirectUri = window.location.href;
+
+  const { open, ready } = usePlaidLink(config);
+
+  // Auto-open immediately when resuming an OAuth flow (no consent click needed —
+  // the user already consented before being sent to the bank).
+  useEffect(() => {
+    if (resuming && resumeToken && ready) open();
+  }, [resuming, resumeToken, ready, open]);
+
+  // Resuming but the stashed token is gone (storage cleared / different tab) —
+  // can't continue; reset to a fresh consent flow.
+  useEffect(() => {
+    if (resuming && !resumeToken) {
+      clearOAuthQuery();
+      setStep("consent");
+    }
+  }, [resuming, resumeToken]);
 
   async function fetchTokenAndOpen() {
     setStep("loading_token");
     setErrorMsg(null);
     try {
       const { link_token } = await fetchPlaidLinkToken();
+      // Persist BEFORE opening so an OAuth redirect can resume with this token.
+      localStorage.setItem(OAUTH_TOKEN_KEY, link_token);
       setLinkToken(link_token);
       setStep("ready");
     } catch (err) {
@@ -73,7 +122,7 @@ export default function PlaidLink({ onDone, onCancel }: Props) {
           <div className="font-semibold">Connect Bank Account</div>
           <div className="text-xs text-muted">Powered by Plaid — your bank login stays with Plaid</div>
         </div>
-        <button type="button" onClick={onCancel} className="ml-auto btn-ghost text-xs">
+        <button type="button" onClick={() => { finish(); onCancel(); }} className="ml-auto btn-ghost text-xs">
           <X className="h-4 w-4" aria-hidden />
           Cancel
         </button>
@@ -128,7 +177,7 @@ export default function PlaidLink({ onDone, onCancel }: Props) {
       {step === "ready" && (
         <button type="button" className="btn-primary" onClick={handleOpenPlaid} disabled={!ready}>
           <Building2 className="h-4 w-4" aria-hidden />
-          {ready ? "Open Plaid" : "Loading…"}
+          {ready ? (resuming ? "Resuming…" : "Open Plaid") : "Loading…"}
         </button>
       )}
 
@@ -143,7 +192,7 @@ export default function PlaidLink({ onDone, onCancel }: Props) {
           <button type="button" className="btn-primary" onClick={fetchTokenAndOpen}>
             Try again
           </button>
-          <button type="button" className="btn-ghost" onClick={onCancel}>
+          <button type="button" className="btn-ghost" onClick={() => { finish(); onCancel(); }}>
             Cancel
           </button>
         </div>
