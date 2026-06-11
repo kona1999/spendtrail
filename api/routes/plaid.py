@@ -26,6 +26,7 @@ from pydantic import BaseModel
 
 from jwt.algorithms import ECAlgorithm
 
+from api import audit
 from api.deps.auth import current_user_id
 from api.errors import APIError
 from core import plans
@@ -188,6 +189,7 @@ def exchange_token(
         )
 
     logger.info("plaid_bank_linked", user_id=user_id, item_id=item_id, display_name=display_name)
+    audit.record(user_id, audit.EVENT_CONNECTION_LINKED, {"provider": "plaid_bank"})
     return ConnectionOut(**row)
 
 

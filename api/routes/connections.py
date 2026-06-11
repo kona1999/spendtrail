@@ -11,14 +11,13 @@ depends on a user's bearer token.
 Plan-gating to Pro is deliberately deferred to TC08.
 """
 
-import hmac
-import os
-
-from fastapi import APIRouter, Depends, Header, status
+from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel, Field
 
+from api import audit
 from api import cache as gold_cache
 from api.deps.auth import current_user_id
+from api.deps.sync_token import verify_sync_token
 from api.errors import APIError
 from core import plans
 from core.logging import get_logger
@@ -47,20 +46,6 @@ def require_connectors_pro(user_id: str = Depends(current_user_id)) -> str:
     return user_id
 
 
-def verify_sync_token(x_connector_sync_token: str | None = Header(default=None)) -> None:
-    """
-    Guard the scheduled-sweep endpoint with a shared secret instead of a user
-    JWT (the sweep runs across all users). The token lives only in App Service
-    config + the CI secret that calls it. When CONNECTOR_SYNC_TOKEN is unset the
-    endpoint is treated as nonexistent (404) so it can't be probed.
-    """
-    expected = os.getenv("CONNECTOR_SYNC_TOKEN", "").strip()
-    if not expected:
-        raise APIError(status.HTTP_404_NOT_FOUND, "Not found", code="not_found")
-    if not x_connector_sync_token or not hmac.compare_digest(x_connector_sync_token, expected):
-        raise APIError(status.HTTP_401_UNAUTHORIZED, "Invalid sync token", code="bad_sync_token")
-
-
 class ConnectionIn(BaseModel):
     provider: str = Field(min_length=1)
     display_name: str | None = None
@@ -81,8 +66,14 @@ class ConnectionOut(BaseModel):
     sync_cursor: str | None
     last_synced_at: str | None
     last_error: str | None
+    sync_lookback_days: int
     created_at: str
     updated_at: str
+
+
+class ConnectionUpdate(BaseModel):
+    # History-depth cap in days (P009): 90 / 180 / 365, or 0 = all history.
+    sync_lookback_days: int
 
 
 class ConnectionList(BaseModel):
@@ -166,6 +157,7 @@ def create_connection(
             )
     except ValueError as exc:
         raise APIError(status.HTTP_400_BAD_REQUEST, str(exc), code="bad_connection")
+    audit.record(user_id, audit.EVENT_CONNECTION_LINKED, {"provider": payload.provider})
     return ConnectionOut(**row)
 
 
@@ -213,6 +205,42 @@ def delete_connection(
     if not ok:
         raise APIError(status.HTTP_404_NOT_FOUND, "Connection not found", code="not_found")
     gold_cache.invalidate_user(user_id)
+    audit.record(user_id, audit.EVENT_CONNECTION_UNLINKED, {
+        "provider": meta["provider"] if meta else None,
+    })
+
+
+@router.get("/{connection_id}", response_model=ConnectionOut)
+def get_connection_detail(
+    connection_id: str,
+    user_id: str = Depends(current_user_id),
+) -> ConnectionOut:
+    """Single connection's metadata, including its history-depth cap (P009)."""
+    with get_conn(user_id) as conn:
+        row = connection_repo.get_connection(conn, user_id, connection_id)
+    if not row:
+        raise APIError(status.HTTP_404_NOT_FOUND, "Connection not found", code="not_found")
+    return ConnectionOut(**row)
+
+
+@router.patch("/{connection_id}", response_model=ConnectionOut)
+def update_connection(
+    connection_id: str,
+    payload: ConnectionUpdate,
+    user_id: str = Depends(current_user_id),
+) -> ConnectionOut:
+    """Update a connection's history-depth cap (P009). Lower = less data retained."""
+    try:
+        with get_conn(user_id) as conn:
+            ok = connection_repo.update_lookback_days(
+                conn, user_id, connection_id, payload.sync_lookback_days,
+            )
+            if not ok:
+                raise APIError(status.HTTP_404_NOT_FOUND, "Connection not found", code="not_found")
+            row = connection_repo.get_connection(conn, user_id, connection_id)
+    except ValueError as exc:
+        raise APIError(status.HTTP_400_BAD_REQUEST, str(exc), code="bad_lookback")
+    return ConnectionOut(**row)
 
 
 @router.post("/sync", response_model=SyncSummary)

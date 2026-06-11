@@ -11,6 +11,7 @@ import {
   syncAllConnections,
   syncConnection,
   SyncSummary,
+  updateConnectionLookback,
 } from "../lib/api";
 
 /** Syncing/linking/unlinking a connector can change net worth → refresh it too. */
@@ -64,5 +65,13 @@ export function useSyncAll() {
   return useMutation<SyncSummary, Error, void>({
     mutationFn: syncAllConnections,
     onSuccess: () => invalidateAfterSync(qc),
+  });
+}
+
+export function useUpdateLookback() {
+  const qc = useQueryClient();
+  return useMutation<Connection, Error, { id: string; days: number }>({
+    mutationFn: ({ id, days }) => updateConnectionLookback(id, days),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["connections"] }),
   });
 }

@@ -247,7 +247,8 @@ def test_sync_all_fans_out_per_user():
 _META = {
     "id": "c1", "provider": "splitwise", "display_name": "My SW", "status": "active",
     "has_credentials": True, "sync_cursor": None, "last_synced_at": None,
-    "last_error": None, "created_at": "2026-06-01T00:00:00", "updated_at": "2026-06-01T00:00:00",
+    "last_error": None, "sync_lookback_days": 90,
+    "created_at": "2026-06-01T00:00:00", "updated_at": "2026-06-01T00:00:00",
 }
 
 

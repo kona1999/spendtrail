@@ -24,12 +24,23 @@ from pipeline.crypto import decrypt_json, encrypt_json
 
 VALID_STATUSES = {"active", "paused", "error", "pending_expiration", "revoked"}
 
+# History-depth options surfaced in the UI (P009). 0 = "All" (no cap).
+ALLOWED_LOOKBACK_DAYS = {0, 90, 180, 365}
+
 
 def _validate(*, status: str | None = None, provider: str | None = None) -> None:
     if status is not None and status not in VALID_STATUSES:
         raise ValueError(f"Invalid status '{status}'. Allowed: {sorted(VALID_STATUSES)}")
     if provider is not None and not str(provider).strip():
         raise ValueError("provider must be a non-empty string")
+
+
+def _validate_lookback(days: int) -> None:
+    if days not in ALLOWED_LOOKBACK_DAYS:
+        raise ValueError(
+            f"Invalid sync_lookback_days {days!r}. Allowed: {sorted(ALLOWED_LOOKBACK_DAYS)} "
+            f"(0 = all history)."
+        )
 
 
 def _row_to_dict(row) -> dict[str, Any]:
@@ -43,6 +54,7 @@ def _row_to_dict(row) -> dict[str, Any]:
         "sync_cursor":    row.sync_cursor,
         "last_synced_at": row.last_synced_at.isoformat() if row.last_synced_at else None,
         "last_error":     row.last_error,
+        "sync_lookback_days": row.sync_lookback_days,
         "created_at":     row.created_at.isoformat(),
         "updated_at":     row.updated_at.isoformat(),
     }
@@ -50,7 +62,7 @@ def _row_to_dict(row) -> dict[str, Any]:
 
 _SELECT_COLS = (
     "id, provider, display_name, status, credentials_enc, sync_cursor, "
-    "last_synced_at, last_error, created_at, updated_at, plaid_item_id"
+    "last_synced_at, last_error, sync_lookback_days, created_at, updated_at, plaid_item_id"
 )
 
 
@@ -63,22 +75,26 @@ def create_connection(
     credentials: dict | None = None,
     status: str = "active",
     plaid_item_id: str | None = None,
+    sync_lookback_days: int = 90,
 ) -> dict:
     """
     Create a linked connection. `credentials` (if given) is JSON-serialized and
     encrypted before insert. Returns connection metadata (no credentials).
     """
     _validate(status=status, provider=provider)
+    _validate_lookback(sync_lookback_days)
     new_id = str(uuid.uuid4())
     creds_enc = encrypt_json(credentials) if credentials is not None else None
     conn.execute(
         text(
             "INSERT INTO connections "
-            "(id, user_id, provider, display_name, status, credentials_enc, plaid_item_id) "
-            "VALUES (:id, :uid, :prov, :dn, :st, :ce, :piid)"
+            "(id, user_id, provider, display_name, status, credentials_enc, "
+            " plaid_item_id, sync_lookback_days) "
+            "VALUES (:id, :uid, :prov, :dn, :st, :ce, :piid, :lb)"
         ),
         {"id": new_id, "uid": user_id, "prov": provider,
-         "dn": display_name, "st": status, "ce": creds_enc, "piid": plaid_item_id},
+         "dn": display_name, "st": status, "ce": creds_enc, "piid": plaid_item_id,
+         "lb": sync_lookback_days},
     )
     return get_connection(conn, user_id, new_id)
 
@@ -180,6 +196,17 @@ def set_status(conn, user_id: str, connection_id: str, status: str) -> bool:
         text("UPDATE connections SET status = :st, updated_at = now() "
              "WHERE user_id = :uid AND id = :id"),
         {"st": status, "uid": user_id, "id": connection_id},
+    )
+    return result.rowcount > 0
+
+
+def update_lookback_days(conn, user_id: str, connection_id: str, days: int) -> bool:
+    """Update a connection's history-depth cap (P009). Returns True if a row changed."""
+    _validate_lookback(days)
+    result = conn.execute(
+        text("UPDATE connections SET sync_lookback_days = :lb, updated_at = now() "
+             "WHERE user_id = :uid AND id = :id"),
+        {"lb": days, "uid": user_id, "id": connection_id},
     )
     return result.rowcount > 0
 

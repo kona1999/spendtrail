@@ -453,6 +453,38 @@ export async function downloadSummaryPdf(
   await downloadBlob("/exports/summary.pdf", params, "summary.pdf");
 }
 
+/** GDPR data portability (P010) — full account export as a ZIP of JSON files. */
+export async function downloadMyData(): Promise<void> {
+  await downloadBlob("/account/export", {}, "spendtrail-export.zip");
+}
+
+// ── Audit log (P011) ──────────────────────────────────────────────────────
+export type AuditEvent = {
+  id: string;
+  event_type: string;
+  metadata: Record<string, unknown>;
+  created_at: string;
+};
+
+export type AuditLog = {
+  events: AuditEvent[];
+  total: number;
+  limit: number;
+  offset: number;
+};
+
+/** Record a LOGIN audit event — called once per browser session after sign-in. */
+export async function recordLoginEvent(): Promise<void> {
+  await api.post("/account/audit/login");
+}
+
+export async function fetchAuditLog(limit = 50, offset = 0): Promise<AuditLog> {
+  const { data } = await api.get<AuditLog>("/account/audit-log", {
+    params: { limit, offset },
+  });
+  return data;
+}
+
 // ── Manual transactions ───────────────────────────────────────────────
 export type ManualType = "income" | "expense";
 
@@ -626,14 +658,23 @@ export type Connection = {
   id: string;
   provider: string;
   display_name: string;
-  status: "active" | "paused" | "error" | "revoked";
+  status: "active" | "paused" | "error" | "pending_expiration" | "revoked";
   has_credentials: boolean;
   sync_cursor: string | null;
   last_synced_at: string | null;
   last_error: string | null;
+  sync_lookback_days: number;
   created_at: string;
   updated_at: string;
 };
+
+// History-depth options surfaced in the UI (P009). 0 = "All" (no cap).
+export const LOOKBACK_OPTIONS: { value: number; label: string }[] = [
+  { value: 90, label: "90 days" },
+  { value: 180, label: "6 months" },
+  { value: 365, label: "1 year" },
+  { value: 0, label: "All" },
+];
 
 export type ConnectionList = {
   connections: Connection[];
@@ -680,6 +721,16 @@ export async function createConnection(input: ConnectionInput): Promise<Connecti
 
 export async function deleteConnection(id: string): Promise<void> {
   await api.delete(`/connections/${id}`);
+}
+
+export async function updateConnectionLookback(
+  id: string,
+  syncLookbackDays: number,
+): Promise<Connection> {
+  const { data } = await api.patch<Connection>(`/connections/${id}`, {
+    sync_lookback_days: syncLookbackDays,
+  });
+  return data;
 }
 
 export async function syncConnection(id: string): Promise<Record<string, unknown>> {

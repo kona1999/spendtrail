@@ -150,6 +150,7 @@ def _fake_connection_row():
         "sync_cursor": None,
         "last_synced_at": None,
         "last_error": None,
+        "sync_lookback_days": 90,
         "created_at": "2026-06-09T00:00:00",
         "updated_at": "2026-06-09T00:00:00",
     }
@@ -352,6 +353,63 @@ def test_connector_sync_maps_transactions():
     assert len(result.balances) == 1
     assert result.cursor == "cursor-next"
     result.validate()
+
+
+# ------------------------------------------------------------------ #
+#  P009 — first-sync history-depth cap                                #
+# ------------------------------------------------------------------ #
+def _run_sync(connector, added, cursor_in=None):
+    """Drive PlaidConnector.sync with mocked client; return the SyncResult."""
+    with patch("pipeline.connectors.plaid.make_client") as mk:
+        item = MagicMock()
+        item.products = []
+        item.billed_products = []
+        item.available_products = []
+        mk.return_value.item_get.return_value = item
+        mk.return_value.transactions_sync.return_value = (added, [], [], "cur-next")
+        mk.return_value.accounts_balance_get.return_value = []
+        connector.authenticate({"access_token": "tok", "item_id": "item-1"})
+        return connector.sync("u1", cursor=cursor_in)
+
+
+def test_first_sync_caps_history_by_lookback():
+    """First sync (cursor=None) drops transactions older than today - lookback."""
+    from datetime import timedelta
+    c = PlaidConnector()
+    c.sync_lookback_days = 90
+    recent = _make_fake_txn(txn_id="new", amount=10.0, txn_date=date.today())
+    old = _make_fake_txn(txn_id="old", amount=10.0, txn_date=date.today() - timedelta(days=365))
+    result = _run_sync(c, added=[recent, old], cursor_in=None)
+    assert {t.external_id for t in result.transactions} == {"plaid:new"}
+
+
+def test_incremental_sync_is_not_capped():
+    """A cursor-based incremental sync keeps even old-dated changes (no cap)."""
+    from datetime import timedelta
+    c = PlaidConnector()
+    c.sync_lookback_days = 90
+    old = _make_fake_txn(txn_id="old", amount=10.0, txn_date=date.today() - timedelta(days=365))
+    result = _run_sync(c, added=[old], cursor_in="prev-cursor")
+    assert {t.external_id for t in result.transactions} == {"plaid:old"}
+
+
+def test_lookback_zero_keeps_all_history():
+    """0 == 'All' — no cap even on first sync."""
+    from datetime import timedelta
+    c = PlaidConnector()
+    c.sync_lookback_days = 0
+    old = _make_fake_txn(txn_id="old", amount=10.0, txn_date=date.today() - timedelta(days=3650))
+    result = _run_sync(c, added=[old], cursor_in=None)
+    assert {t.external_id for t in result.transactions} == {"plaid:old"}
+
+
+def test_lookback_unset_keeps_all_history():
+    """When the sync worker never set a cap (None), keep everything."""
+    from datetime import timedelta
+    c = PlaidConnector()  # sync_lookback_days stays None
+    old = _make_fake_txn(txn_id="old", amount=10.0, txn_date=date.today() - timedelta(days=3650))
+    result = _run_sync(c, added=[old], cursor_in=None)
+    assert {t.external_id for t in result.transactions} == {"plaid:old"}
 
 
 def test_connector_revoke_calls_item_remove():

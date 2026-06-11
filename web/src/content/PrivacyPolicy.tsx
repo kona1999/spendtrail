@@ -2,8 +2,8 @@
 // Rendered both at the public /privacy route and inside the app's
 // Privacy & Data tab.
 
-export const PRIVACY_LAST_UPDATED = "June 1, 2026";
-export const PRIVACY_CONTACT_EMAIL = "kona.manu123@gmail.com";
+export const PRIVACY_LAST_UPDATED = "June 10, 2026";
+export const PRIVACY_CONTACT_EMAIL = "kvm1806@icloud.com";
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -78,7 +78,11 @@ export default function PrivacyPolicy() {
         </p>
         <ul className="list-disc pl-5 space-y-1">
           <li><span className="text-text">Supabase</span> — authentication.</li>
-          <li><span className="text-text">Microsoft Azure</span> — database and encrypted file storage.</li>
+          <li>
+            <span className="text-text">Microsoft Azure</span> — database and
+            encrypted file storage. All data is stored in the{" "}
+            <span className="text-text">East US</span> region.
+          </li>
           <li>
             <span className="text-text">Plaid</span> — if you use the bank
             connection feature, your bank login is handled entirely inside
@@ -99,7 +103,26 @@ export default function PrivacyPolicy() {
             <span className="text-text">Voyage AI</span> — individual
             transaction descriptions are sent to Voyage AI to generate
             embeddings for semantic search (the "Ask AI" feature). Voyage AI is
-            Anthropic's recommended embeddings partner.
+            an Anthropic company.
+          </li>
+          <li>
+            <span className="text-text">Zerion</span> — if you connect a crypto
+            wallet, only your <em>public</em> wallet address is sent to Zerion to
+            look up your token balances. No private keys are ever requested or
+            stored.
+          </li>
+          <li>
+            <span className="text-text">Your chosen crypto exchange</span> — if
+            you connect an exchange, the API key you provide is used{" "}
+            <span className="text-text">read-only</span> to fetch balances. We
+            ask you to create a read-only key, and SpendTrail never places
+            trades or initiates withdrawals.
+          </li>
+          <li>
+            <span className="text-text">Sentry</span> — anonymized error stack
+            traces are sent to Sentry so we can diagnose and fix crashes. We
+            scrub financial values (amounts, balances, descriptions, card
+            numbers) from logs and error reports before they leave our servers.
           </li>
         </ul>
         <p className="mt-2">
@@ -112,10 +135,15 @@ export default function PrivacyPolicy() {
 
       <Section title="How long we keep it">
         <p>
-          We retain your data for as long as your account is active. When you
-          delete your account, all of it — database records, uploaded statements,
-          and your login identity — is permanently erased, usually immediately and
-          within 30 days at the latest.
+          Transaction data is retained for{" "}
+          <span className="text-text">24 months from its upload date</span>, after
+          which it is automatically purged. We keep account, budget, goal and
+          account-balance data for as long as your account is active.
+        </p>
+        <p>
+          When you delete your account, all of it — database records, uploaded
+          statements, and your login identity — is permanently erased, usually
+          immediately and within 30 days at the latest.
         </p>
       </Section>
 
@@ -126,8 +154,10 @@ export default function PrivacyPolicy() {
         </p>
         <ul className="list-disc pl-5 space-y-1">
           <li>
-            <span className="text-text">Access &amp; portability</span> — export
-            your transactions and summaries to Excel/PDF from the Accounts screen.
+            <span className="text-text">Access &amp; portability</span> — download
+            everything we hold about you as a machine-readable ZIP from the
+            Privacy &amp; Data screen, or export transactions and summaries to
+            Excel/PDF from the Accounts screen.
           </li>
           <li>
             <span className="text-text">Erasure</span> — delete your entire

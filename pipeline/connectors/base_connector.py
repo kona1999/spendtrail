@@ -217,6 +217,12 @@ class BaseConnector(ABC):
     #: implementations should reject write-capable keys in `authenticate()`.
     requires_read_only_key: bool = False
 
+    #: First-sync history cap in days, set by the sync worker from the
+    #: connection's `sync_lookback_days` (P009) before `sync()` is called.
+    #: 0 / None = no cap. Only connectors that backfill full history (Plaid)
+    #: honor it; balance-only connectors ignore it.
+    sync_lookback_days: int | None = None
+
     @abstractmethod
     def authenticate(self, credentials: dict[str, Any]) -> None:
         """

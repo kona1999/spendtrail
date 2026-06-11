@@ -24,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 import core.logging as core_logging
 from api.middleware import RequestContextMiddleware
-from core.logging import configure_logging, get_logger
+from core.logging import PIIScrubber, configure_logging, get_logger
 
 
 @pytest.fixture(autouse=True)
@@ -84,6 +84,84 @@ def test_stdlib_logger_inherits_formatting(monkeypatch):
     assert record["level"] == "warning"
     assert record["logger"] == "legacy.module"
     assert record["request_id"] == "r-123"
+
+
+# ---------------------------------------------------------------------------
+# PIIScrubber unit tests
+# ---------------------------------------------------------------------------
+
+@pytest.fixture()
+def scrubber():
+    return PIIScrubber()
+
+
+def test_pii_field_amount_redacted(scrubber):
+    result = scrubber(None, "info", {"event": "tx", "amount": 1234.56})
+    assert result["amount"] == "[REDACTED]"
+    assert result["event"] == "tx"
+
+
+def test_pii_field_balance_redacted(scrubber):
+    result = scrubber(None, "info", {"event": "sync", "balance": 500.0})
+    assert result["balance"] == "[REDACTED]"
+
+
+def test_pii_field_description_redacted(scrubber):
+    result = scrubber(None, "info", {"event": "e", "description": "Chase ATM Withdrawal"})
+    assert result["description"] == "[REDACTED]"
+
+
+def test_pii_field_merchant_redacted(scrubber):
+    result = scrubber(None, "info", {"event": "e", "merchant": "Starbucks"})
+    assert result["merchant"] == "[REDACTED]"
+
+
+def test_pii_field_account_number_redacted(scrubber):
+    result = scrubber(None, "info", {"event": "e", "account_number": "1234567890"})
+    assert result["account_number"] == "[REDACTED]"
+
+
+def test_sql_field_truncated(scrubber):
+    long_sql = "SELECT * FROM transactions WHERE user_id = $1 AND amount > 100 AND description LIKE '%food%'"
+    result = scrubber(None, "info", {"event": "db", "sql": long_sql})
+    assert len(result["sql"]) == 80
+    assert result["sql"] == long_sql[:80]
+
+
+def test_query_field_truncated(scrubber):
+    long_q = "x" * 200
+    result = scrubber(None, "info", {"event": "db", "query": long_q})
+    assert len(result["query"]) == 80
+
+
+def test_card_number_in_event_string_redacted(scrubber):
+    result = scrubber(None, "info", {"event": "card 4111 1111 1111 1111 used"})
+    assert "[REDACTED]" in result["event"]
+    assert "4111" not in result["event"]
+
+
+def test_card_number_with_dashes_redacted(scrubber):
+    result = scrubber(None, "info", {"event": "e", "note": "card 4111-1111-1111-1111 charged"})
+    assert "[REDACTED]" in result["note"]
+
+
+def test_non_pii_fields_pass_through(scrubber):
+    result = scrubber(None, "info", {"event": "ok", "user_id": "u-1", "bank": "amex", "count": 3})
+    assert result["user_id"] == "u-1"
+    assert result["bank"] == "amex"
+    assert result["count"] == 3
+
+
+def test_pii_scrubbing_end_to_end_json(monkeypatch):
+    """Full pipeline: a log record with amount/description is redacted in the JSON output."""
+    buf = _capture_json(monkeypatch)
+    log = get_logger("test.pii")
+    log.info("transaction_saved", amount=99.99, description="Uber Eats", user_id="u-1")
+
+    record = json.loads(buf.getvalue().strip().splitlines()[-1])
+    assert record["amount"] == "[REDACTED]"
+    assert record["description"] == "[REDACTED]"
+    assert record["user_id"] == "u-1"
 
 
 def test_request_middleware_generates_and_echoes_request_id():

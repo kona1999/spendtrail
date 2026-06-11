@@ -10,6 +10,7 @@ endpoint returns 429 instead of spending more.
 from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel
 
+from api import audit
 from api.deps.auth import current_user_id
 from api.errors import APIError
 from database.connection import get_conn
@@ -115,6 +116,13 @@ def ai_chat(
             output_tokens=result.output_tokens,
         )
         fresh = ai_usage_repo.monthly_usage(conn, user_id, plan)
+
+    # Audit (P011): record that an AI query happened — token count + model only,
+    # NEVER the prompt or reply text.
+    audit.record(user_id, audit.EVENT_AI_QUERY, {
+        "model": result.model,
+        "total_tokens": result.input_tokens + result.output_tokens,
+    })
 
     return ChatResponse(reply=result.reply, usage=UsageInfo(**fresh))
 

@@ -137,6 +137,8 @@ def sync_connection(user_id: str, connection_id: str) -> dict[str, Any]:
     try:
         connector = get_connector(provider)
         connector.authenticate(credentials or {})
+        # First-sync history cap (P009) — only backfilling connectors (Plaid) use it.
+        connector.sync_lookback_days = meta.get("sync_lookback_days")
         result: SyncResult = connector.sync(user_id, cursor=cursor)
         result.validate()
     except (ConnectorError, KeyError, ValueError) as exc:

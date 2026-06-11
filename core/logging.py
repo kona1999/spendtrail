@@ -21,6 +21,7 @@ LOG_LEVEL=DEBUG|INFO|...  default: INFO
 
 import logging
 import os
+import re
 import sys
 
 import structlog
@@ -28,6 +29,33 @@ from structlog.contextvars import merge_contextvars
 
 
 _CONFIGURED = False
+
+# ---------------------------------------------------------------------------
+# PII scrubbing
+# ---------------------------------------------------------------------------
+
+_PII_FIELDS = frozenset(
+    {"amount", "balance", "description", "merchant", "account_number"}
+)
+_SQL_TRUNCATE = 80
+_CARD_RE = re.compile(r"\b\d{4}[ -]?\d{4}[ -]?\d{4}[ -]?\d{4}\b")
+
+
+def _scrub_value(key: str, value: object) -> object:
+    if key in _PII_FIELDS:
+        return "[REDACTED]"
+    if key in ("sql", "query") and isinstance(value, str):
+        return value[:_SQL_TRUNCATE]
+    if isinstance(value, str):
+        return _CARD_RE.sub("[REDACTED]", value)
+    return value
+
+
+class PIIScrubber:
+    """structlog processor — strips financial PII before records leave the process."""
+
+    def __call__(self, logger: object, method: str, event_dict: dict) -> dict:
+        return {k: _scrub_value(k, v) for k, v in event_dict.items()}
 
 
 def configure_logging(
@@ -49,6 +77,7 @@ def configure_logging(
         structlog.stdlib.add_log_level,
         structlog.stdlib.add_logger_name,
         structlog.processors.TimeStamper(fmt="iso", utc=True),
+        PIIScrubber(),
         structlog.processors.StackInfoRenderer(),
         structlog.processors.format_exc_info,
     ]

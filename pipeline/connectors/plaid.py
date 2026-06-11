@@ -20,7 +20,7 @@ investments, or any payment-capable Plaid product. Enforced here AND in the
 from __future__ import annotations
 
 import os
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from core.logging import get_logger
@@ -452,6 +452,20 @@ class PlaidConnector(BaseConnector):
         except SyncError as exc:
             raise AuthenticationError(f"Plaid token validation failed: {exc}") from exc
 
+    def _first_sync_cutoff(self, cursor: str | None) -> date | None:
+        """
+        Oldest date to keep on the FIRST backfill (P009). transactions/sync has
+        no server-side start_date, so we cap client-side: drop anything older
+        than `today - sync_lookback_days` as it streams in. Returns None when
+        there's no cap — incremental syncs (cursor set) or "All" (0/None).
+        """
+        if cursor:                       # incremental — only new/changed txns
+            return None
+        days = self.sync_lookback_days
+        if not days or days <= 0:        # None or 0 == "All"
+            return None
+        return datetime.now(timezone.utc).date() - timedelta(days=days)
+
     def sync(self, user_id: str, cursor: str | None = None) -> SyncResult:
         if not self._access_token:
             raise AuthenticationError("authenticate() must be called before sync()")
@@ -461,11 +475,23 @@ class PlaidConnector(BaseConnector):
             self._access_token, cursor
         )
 
+        cutoff = self._first_sync_cutoff(cursor)
+        skipped_old = 0
         transactions: list[CanonicalTransaction] = []
         for txn in (*added, *modified):
             canonical = _txn_to_canonical(txn)
-            if canonical is not None:
-                transactions.append(canonical)
+            if canonical is None:
+                continue
+            if cutoff is not None and canonical.date < cutoff:
+                skipped_old += 1
+                continue
+            transactions.append(canonical)
+        if skipped_old:
+            logger.info(
+                "plaid_first_sync_history_capped",
+                skipped=skipped_old,
+                lookback_days=self.sync_lookback_days,
+            )
 
         if removed:
             logger.warning(

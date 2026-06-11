@@ -1,0 +1,50 @@
+name: data-retention
+
+# Monthly data-retention sweep (P012, Sprint 6 — Privacy First).
+#
+# Deletes every user's transactions older than DATA_RETENTION_MONTHS (default
+# 24) so SpendTrail never holds financial data longer than the privacy policy
+# discloses. Like connector-sync, this job holds NO database or encryption
+# secrets — it POSTs to a token-guarded endpoint on the already-deployed app,
+# which runs the purge inside App Service where the real secrets already live.
+#
+# Required GitHub Secrets (Settings → Secrets → Actions) — same two as
+# connector-sync; reuse them:
+#   APP_BASE_URL          Public base URL of the deployed app, e.g.
+#                         https://spendtrail-app.azurewebsites.net  (no trailing slash)
+#   CONNECTOR_SYNC_TOKEN  Shared secret; MUST equal the CONNECTOR_SYNC_TOKEN
+#                         App Service Application Setting.
+
+on:
+  schedule:
+    # 03:30 UTC on the 1st of every month (off-peak, monthly cadence).
+    - cron: "30 3 1 * *"
+  workflow_dispatch: {}      # allow manual "Run workflow" for ad-hoc purges
+
+# Never run two purges at once.
+concurrency:
+  group: data-retention
+  cancel-in-progress: false
+
+jobs:
+  purge:
+    name: Trigger retention purge
+    runs-on: ubuntu-latest
+    steps:
+      - name: POST /api/admin/retention/purge
+        env:
+          APP_BASE_URL: ${{ secrets.APP_BASE_URL }}
+          CONNECTOR_SYNC_TOKEN: ${{ secrets.CONNECTOR_SYNC_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${APP_BASE_URL:-}" ] || [ -z "${CONNECTOR_SYNC_TOKEN:-}" ]; then
+            echo "::error::APP_BASE_URL and CONNECTOR_SYNC_TOKEN secrets must be set."
+            exit 1
+          fi
+          url="${APP_BASE_URL%/}/api/admin/retention/purge"
+          echo "Triggering retention purge at ${url}"
+          # --fail-with-body so a non-2xx prints the server's JSON error and fails the job.
+          body="$(curl --fail-with-body -sS -X POST "$url" \
+                    -H "X-Connector-Sync-Token: ${CONNECTOR_SYNC_TOKEN}" \
+                    -H "Content-Type: application/json")"
+          echo "Purge result: ${body}"

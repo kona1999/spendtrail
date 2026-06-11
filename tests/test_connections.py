@@ -121,7 +121,8 @@ def _fake_row(**over):
     base = dict(
         id="conn-1", provider="splitwise", display_name="X", status="active",
         credentials_enc="cipher", sync_cursor=None, last_synced_at=None,
-        last_error=None, created_at=datetime(2026, 6, 1), updated_at=datetime(2026, 6, 1),
+        last_error=None, sync_lookback_days=90,
+        created_at=datetime(2026, 6, 1), updated_at=datetime(2026, 6, 1),
     )
     base.update(over)
     return SimpleNamespace(**base)

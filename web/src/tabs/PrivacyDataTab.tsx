@@ -1,8 +1,116 @@
 import { useState } from "react";
-import { AlertTriangle, Trash2, Loader2 } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { AlertTriangle, Download, ScrollText, Trash2, Loader2 } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
-import { deleteMyAccount } from "../lib/api";
+import { AuditEvent, deleteMyAccount, downloadMyData, fetchAuditLog } from "../lib/api";
 import PrivacyPolicy from "../content/PrivacyPolicy";
+
+const EVENT_LABELS: Record<string, string> = {
+  LOGIN: "Signed in",
+  DATA_EXPORT: "Downloaded your data",
+  AI_QUERY: "Asked AI",
+  CONNECTION_LINKED: "Linked a connection",
+  CONNECTION_UNLINKED: "Unlinked a connection",
+  STATEMENT_UPLOADED: "Uploaded a statement",
+  STATEMENT_DELETED: "Deleted a statement",
+};
+
+function eventDetail(e: AuditEvent): string {
+  const m = e.metadata ?? {};
+  if (e.event_type === "AI_QUERY" && m.total_tokens != null) return `${m.total_tokens} tokens`;
+  if (e.event_type === "STATEMENT_UPLOADED" && m.bank) {
+    return [m.bank, m.statement_month].filter(Boolean).join(" · ");
+  }
+  if ((e.event_type === "CONNECTION_LINKED" || e.event_type === "CONNECTION_UNLINKED") && m.provider) {
+    return String(m.provider);
+  }
+  if (e.event_type === "LOGIN" && m.ip) return String(m.ip);
+  return "";
+}
+
+function AuditLogPanel() {
+  const { data, isLoading, error } = useQuery({
+    queryKey: ["audit-log"],
+    queryFn: () => fetchAuditLog(50, 0),
+  });
+
+  return (
+    <div className="panel space-y-3">
+      <div className="flex items-center gap-2">
+        <ScrollText className="w-5 h-5 text-accent" aria-hidden />
+        <h3 className="font-semibold">Account activity</h3>
+      </div>
+      <p className="text-sm text-muted">
+        An append-only record of sensitive actions on your account — sign-ins,
+        data exports, AI queries, connections, and statement changes.
+      </p>
+      {isLoading ? (
+        <div className="text-sm text-muted">Loading…</div>
+      ) : error ? (
+        <div className="text-sm text-danger">Couldn’t load activity.</div>
+      ) : !data || data.events.length === 0 ? (
+        <div className="text-sm text-muted">No activity recorded yet.</div>
+      ) : (
+        <ul className="divide-y divide-border text-sm">
+          {data.events.map((e) => (
+            <li key={e.id} className="flex items-center justify-between gap-3 py-2">
+              <div className="min-w-0">
+                <span className="text-text">{EVENT_LABELS[e.event_type] ?? e.event_type}</span>
+                {eventDetail(e) && <span className="text-muted"> — {eventDetail(e)}</span>}
+              </div>
+              <time className="shrink-0 text-xs text-muted" dateTime={e.created_at}>
+                {new Date(e.created_at).toLocaleString()}
+              </time>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function ExportData() {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function onDownload() {
+    setBusy(true);
+    setError(null);
+    try {
+      await downloadMyData();
+    } catch (err: any) {
+      setError(
+        err?.response?.data?.error?.message ??
+          "Export failed. Please try again later.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="panel space-y-3">
+      <div className="flex items-center gap-2">
+        <Download className="w-5 h-5 text-accent" aria-hidden />
+        <h3 className="font-semibold">Download my data</h3>
+      </div>
+      <p className="text-sm text-muted">
+        Export everything SpendTrail holds about you — transactions, accounts,
+        debts, goals, subscriptions, connections (no credentials), tax tags and
+        AI usage — as a ZIP of JSON files. Limited to one export per day.
+      </p>
+      {error && <div className="text-sm text-danger">{error}</div>}
+      <button
+        onClick={onDownload}
+        disabled={busy}
+        className="btn-ghost text-sm inline-flex items-center gap-1.5"
+      >
+        {busy ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <Download className="w-4 h-4" aria-hidden />}
+        {busy ? "Preparing…" : "Download my data"}
+      </button>
+    </div>
+  );
+}
 
 function DangerZone() {
   const { user, signOut } = useAuth();
@@ -85,6 +193,8 @@ function DangerZone() {
 export default function PrivacyDataTab() {
   return (
     <div className="space-y-8 max-w-2xl">
+      <ExportData />
+      <AuditLogPanel />
       <DangerZone />
       <PrivacyPolicy />
     </div>
