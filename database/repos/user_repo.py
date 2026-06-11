@@ -24,12 +24,13 @@ def _load_app_key() -> str:
     """
     Load the application encryption key.
 
-    Prefers APP_ENCRYPTION_KEY (the current name — accurately describes that
-    the code uses Fernet symmetric encryption, not actual PostgreSQL pgcrypto).
-    Falls back to the historical PGCRYPTO_KEY name with a one-time deprecation
-    warning so existing .env files keep working until they're updated.
+    Priority order:
+    1. Azure Key Vault (when AZURE_KEY_VAULT_URL is set — prod/staging).
+    2. APP_ENCRYPTION_KEY env var (local dev / legacy App Service setting).
+    3. PGCRYPTO_KEY env var (historical name — deprecated, still accepted).
     """
-    key = os.getenv("APP_ENCRYPTION_KEY", "").strip()
+    from core.key_vault import get_secret  # lazy import to avoid circular deps
+    key = get_secret("APP-ENCRYPTION-KEY", env_fallback="APP_ENCRYPTION_KEY")
     if key:
         return key
     legacy = os.getenv("PGCRYPTO_KEY", "").strip()

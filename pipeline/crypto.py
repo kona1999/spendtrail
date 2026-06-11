@@ -19,7 +19,13 @@ from cryptography.fernet import Fernet, InvalidToken
 from dotenv import load_dotenv
 
 _ENV_FILE = Path(__file__).parent.parent / ".env"
-_KEY_VAR  = "SPENDTRAIL_ENCRYPTION_KEY"
+
+# Fernet key for file/credential encryption — stored directly as a Fernet key.
+# Separate from APP_ENCRYPTION_KEY (a plain password used by user_repo for
+# SHA-256-derived field encryption — different secret, different KV entry).
+_KEY_VAR        = "SPENDTRAIL_ENCRYPTION_KEY"
+_KEY_VAR_LEGACY = "APP_ENCRYPTION_KEY"   # accepted as alias for migration
+_KV_SECRET_NAME = "SPENDTRAIL-ENCRYPTION-KEY"
 
 _fernet: Fernet | None = None   # module-level cache
 
@@ -30,7 +36,14 @@ def _get_fernet() -> Fernet:
         return _fernet
 
     load_dotenv(_ENV_FILE, override=False)
-    key = os.getenv(_KEY_VAR, "").strip()
+
+    # Prefer Key Vault when AZURE_KEY_VAULT_URL is configured.
+    from core.key_vault import get_secret  # lazy to avoid circular imports
+    key = get_secret(_KV_SECRET_NAME, env_fallback=_KEY_VAR)
+
+    # Legacy alias — local .env files may still use SPENDTRAIL_ENCRYPTION_KEY.
+    if not key:
+        key = os.getenv(_KEY_VAR_LEGACY, "").strip()
 
     if not key:
         # In prod (containers), NEVER silently generate: an ephemeral key is lost
@@ -38,10 +51,12 @@ def _get_fernet() -> Fernet:
         # connector credentials) undecryptable. Fail loud so it's set explicitly.
         if os.getenv("RUN_MODE", "dev").strip().lower() == "prod":
             raise RuntimeError(
-                f"{_KEY_VAR} is not set. Refusing to auto-generate an ephemeral "
-                f"encryption key in prod — it would silently destroy previously "
-                f"encrypted data on the next restart. Set {_KEY_VAR} to a stable "
-                f"Fernet key in the App Service configuration."
+                f"{_KEY_VAR} is not set and Key Vault is not configured. "
+                "Refusing to auto-generate an ephemeral encryption key in prod — "
+                "it would silently destroy previously encrypted data on restart. "
+                "Set AZURE_KEY_VAULT_URL (Key Vault secret SPENDTRAIL-ENCRYPTION-KEY) "
+                f"+ grant Managed Identity access, or set {_KEY_VAR} in App Service "
+                "configuration."
             )
         # Dev/local only — generate a key and persist it to .env.
         key = Fernet.generate_key().decode()

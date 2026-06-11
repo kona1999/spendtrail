@@ -10,6 +10,8 @@ pdfplumber==0.11.0
 pandas==2.2.2
 azure-storage-blob==12.19.1
 azure-functions==1.18.0
+azure-keyvault-secrets>=4.7
+azure-identity>=1.15
 pyyaml==6.0.1
 python-dotenv==1.0.1
 openpyxl==3.1.2

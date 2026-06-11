@@ -47,10 +47,15 @@ def test_get_fernet_refuses_ephemeral_key_in_prod(monkeypatch):
     """Prod must NOT silently generate an ephemeral key (would lose creds on restart)."""
     monkeypatch.setenv("RUN_MODE", "prod")
     monkeypatch.delenv("SPENDTRAIL_ENCRYPTION_KEY", raising=False)
+    monkeypatch.delenv("APP_ENCRYPTION_KEY", raising=False)   # alias also cleared
+    monkeypatch.delenv("AZURE_KEY_VAULT_URL", raising=False)
     monkeypatch.setattr(crypto, "_fernet", None)           # force re-init
     monkeypatch.setattr(crypto, "load_dotenv", lambda *a, **k: None)  # don't reload .env
-    with pytest.raises(RuntimeError, match="Refusing to auto-generate"):
-        crypto._get_fernet()
+    # Patch get_secret to return empty (simulates KV not configured)
+    from unittest.mock import patch
+    with patch("core.key_vault.get_secret", return_value=""):
+        with pytest.raises(RuntimeError, match="Refusing to auto-generate"):
+            crypto._get_fernet()
 
 
 # ------------------------------------------------------------------ #
