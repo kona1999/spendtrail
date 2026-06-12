@@ -1015,7 +1015,10 @@ def _render_credit_card_hub(t: dict, sym: str, uid: str):
     today = _date.today()
 
     # ── Summary header ──────────────────────────────────────────────── #
-    total_balance  = sum(c["statement_balance"] or 0 for c in cards)
+    total_balance  = sum(
+        max(0.0, (c["statement_balance"] or 0) - (c.get("amount_paid") or 0))
+        for c in cards
+    )
     total_min      = sum(c["min_payment"]       or 0 for c in cards)
     # "Next due" only considers cards that actually have an outstanding balance —
     # a paid-off card's old due date should not dominate the header.
@@ -1050,18 +1053,24 @@ def _render_credit_card_hub(t: dict, sym: str, uid: str):
 
     # ── Per-card cards ──────────────────────────────────────────────── #
     for card in cards:
-        bank       = card["bank"]
-        icon, name = _BANK_DISPLAY.get(bank, ("💳", bank.replace("_", " ").title()))
-        balance    = card["statement_balance"]
-        cl         = card["credit_limit"]
-        min_pmt    = card["min_payment"]
-        due_dt     = card["payment_due_date"]
-        avail      = card["available_credit"]
-        stmt_mo    = card["statement_month"] or ""
+        bank        = card["bank"]
+        nick        = card["nickname"]
+        icon, name  = _BANK_DISPLAY.get(bank, ("💳", bank.replace("_", " ").title()))
+        display_name = nick if nick else name   # use nickname when set
+        balance     = card["statement_balance"]
+        cl          = card["credit_limit"]
+        min_pmt     = card["min_payment"]
+        due_dt      = card["payment_due_date"]
+        avail       = card["available_credit"]
+        stmt_mo     = card["statement_month"] or ""
+        amount_paid = card.get("amount_paid", 0.0) or 0.0
 
-        # ── Utilization ─────────────────────────────────────────────── #
+        # Remaining balance after any recorded payments this cycle
+        remaining   = max(0.0, (balance or 0.0) - amount_paid)
+
+        # ── Utilization uses remaining balance ───────────────────────── #
         if cl and cl > 0 and balance is not None:
-            util_pct  = min(balance / cl * 100, 100)
+            util_pct  = min(remaining / cl * 100, 100)
             bar_color = "#00d68f" if util_pct < 30 else "#ffb000" if util_pct < 70 else "#ff4d6d"
             util_label = f"{util_pct:.0f}%"
         else:
@@ -1070,12 +1079,9 @@ def _render_credit_card_hub(t: dict, sym: str, uid: str):
             util_label = "—"
 
         # ── Is there anything actually owed? ────────────────────────── #
-        # A card is considered "paid" when both balance and min_payment are
-        # zero/absent. We never show "Overdue" on a paid-off card — even if
-        # the statement's due date is in the past — because the user has
-        # already settled that bill.
-        nothing_owed = (balance is None or balance == 0) and \
-                       (min_pmt  is None or min_pmt  == 0)
+        # Paid when remaining balance is zero — handles both "no balance" and
+        # "balance fully covered by recorded payments".
+        nothing_owed = remaining <= 0 and (min_pmt is None or min_pmt == 0 or amount_paid >= (min_pmt or 0))
 
         # ── Due-date pill ────────────────────────────────────────────── #
         if nothing_owed:
@@ -1114,19 +1120,29 @@ def _render_credit_card_hub(t: dict, sym: str, uid: str):
             )
 
         limit_str = f"{sym}{cl:,.0f}" if cl else "—"
+        rem_str   = f"{sym}{remaining:,.2f}"
         bal_str   = f"{sym}{balance:,.2f}" if balance is not None else "—"
         min_str   = f"{sym}{min_pmt:,.2f}" if min_pmt is not None else "—"
         avail_str = f"{sym}{avail:,.2f}"   if avail  is not None else "—"
+        paid_str  = f"{sym}{amount_paid:,.2f}" if amount_paid > 0 else None
+
+        # Show "Remaining" in the balance cell when a partial payment was recorded
+        bal_label    = "Remaining" if amount_paid > 0 and balance is not None else "Statement Bal"
+        bal_display  = rem_str if (amount_paid > 0 and balance is not None) else bal_str
+        paid_hint_html = (
+            f"<div style='font-size:0.65rem;color:#00d68f;margin-top:3px'>"
+            f"paid {paid_str} ✓</div>"
+        ) if paid_str else ""
 
         st.markdown(
             f"""
             <div style="background:{t['t025']};border:1px solid {t['ac15']};
-                        border-radius:16px;padding:18px 22px;margin-bottom:10px">
+                        border-radius:16px;padding:18px 22px;margin-bottom:4px">
               <div style="display:flex;justify-content:space-between;align-items:flex-start">
                 <div style="display:flex;align-items:center;gap:10px">
                   <span style="font-size:1.4rem">{icon}</span>
                   <div>
-                    <div style="font-weight:700;color:{t['t']};font-size:0.97rem">{name}</div>
+                    <div style="font-weight:700;color:{t['t']};font-size:0.97rem">{display_name}</div>
                     <div style="font-size:0.73rem;color:{t['t35']};margin-top:2px">
                       {stmt_mo} statement &nbsp;·&nbsp; Limit: {limit_str}
                     </div>
@@ -1148,9 +1164,10 @@ def _render_credit_card_hub(t: dict, sym: str, uid: str):
                           border-top:1px solid {t['t06']};padding-top:12px">
                 <div style="flex:1;text-align:center">
                   <div style="font-size:0.67rem;color:{t['t35']};letter-spacing:0.1em;
-                               text-transform:uppercase;margin-bottom:4px">Statement Bal</div>
+                               text-transform:uppercase;margin-bottom:4px">{bal_label}</div>
                   <div style="font-size:1.05rem;font-weight:800;color:{t['t']};
-                               font-feature-settings:tnum">{bal_str}</div>
+                               font-feature-settings:tnum">{bal_display}</div>
+                  {paid_hint_html}
                 </div>
                 <div style="width:1px;background:{t['t06']}"></div>
                 <div style="flex:1;text-align:center">
@@ -1174,9 +1191,72 @@ def _render_credit_card_hub(t: dict, sym: str, uid: str):
             unsafe_allow_html=True,
         )
 
+        # ── "Record Payment" expander ─────────────────────────────────── #
+        if balance is not None and balance > 0:
+            safe_key = f"{bank}_{(nick or '').replace(' ', '_')}"
+            with st.expander(
+                f"{'✅ Payment recorded' if amount_paid > 0 else '💸 Record a payment'} — {display_name}",
+                expanded=False,
+            ):
+                if amount_paid > 0:
+                    st.caption(
+                        f"You've recorded **{sym}{amount_paid:,.2f}** paid toward this statement. "
+                        f"Remaining: **{sym}{remaining:,.2f}**. Add another payment below."
+                    )
+                pmt_col1, pmt_col2, pmt_col3 = st.columns([2, 1, 1])
+                with pmt_col1:
+                    pay_amount = st.number_input(
+                        "Amount paid",
+                        min_value=0.01,
+                        max_value=float(balance),
+                        value=float(min(min_pmt or balance, balance)),
+                        step=1.0,
+                        format="%.2f",
+                        key=f"pay_amt_{safe_key}",
+                        label_visibility="collapsed",
+                    )
+                with pmt_col2:
+                    if min_pmt and st.button(
+                        f"Min {sym}{min_pmt:,.0f}",
+                        key=f"pay_min_{safe_key}",
+                        use_container_width=True,
+                    ):
+                        st.session_state[f"pay_amt_{safe_key}"] = float(min_pmt)
+                        st.rerun()
+                with pmt_col3:
+                    if st.button(
+                        f"Full {sym}{balance:,.0f}",
+                        key=f"pay_full_{safe_key}",
+                        use_container_width=True,
+                    ):
+                        st.session_state[f"pay_amt_{safe_key}"] = float(balance)
+                        st.rerun()
+
+                if st.button(
+                    "Save Payment →", type="primary",
+                    key=f"pay_save_{safe_key}",
+                    use_container_width=True,
+                ):
+                    from database.connection import get_conn as _gc
+                    with _gc(uid) as _conn:
+                        card_repo.record_payment(_conn, uid, bank, pay_amount, nickname=nick)
+                    from pipeline.manual_transactions import add_transaction as _add_txn
+                    from datetime import datetime as _dt
+                    _add_txn(
+                        user_id=uid,
+                        date=_dt.now(),
+                        description=f"{display_name} credit card payment",
+                        amount=pay_amount,
+                        category="Transfer / Payment",
+                        transaction_type="expense",
+                        payment_mode="Bank Transfer",
+                    )
+                    st.success(f"Payment of {sym}{pay_amount:,.2f} recorded.")
+                    st.rerun()
+
         # ── "Set credit limit" inline prompt when not yet known ──────── #
         if cl is None:
-            with st.expander(f"⚙️ Set credit limit for {name}", expanded=False):
+            with st.expander(f"⚙️ Set credit limit for {display_name}", expanded=False):
                 st.caption(
                     "The credit limit wasn't found in the PDF. "
                     "Enter it once and SpendTrail will remember it."
@@ -1193,7 +1273,7 @@ def _render_credit_card_hub(t: dict, sym: str, uid: str):
                     if st.button("Save", key=f"cl_save_{bank}", type="primary",
                                  use_container_width=True):
                         with get_conn(uid) as conn:
-                            card_repo.set_credit_limit(conn, uid, bank, new_limit)
+                            card_repo.set_credit_limit(conn, uid, bank, new_limit, nickname=nick)
                         st.success(f"Credit limit saved: {sym}{new_limit:,.0f}")
                         st.rerun()
 
@@ -1877,6 +1957,23 @@ def _panel_upload():
         # Persist chosen type for the upload run
         st.session_state["upload_account_type"] = _acct_choice_key
 
+        # ── Card nickname — only needed when user has multiple cards from the same bank ── #
+        _is_cc_type = _acct_choice_key in ("credit_card", "auto")
+        if uploaded_file is not None and _is_cc_type:
+            _card_nick = st.text_input(
+                "Card nickname (optional)",
+                placeholder="e.g. Amex Gold, Amex Platinum, Chase Sapphire…",
+                help=(
+                    "Leave blank for a single card per bank. "
+                    "Enter a label only when you have two or more cards from the same bank — "
+                    "each unique nickname creates a separate Action Items entry."
+                ),
+                key="upload_card_nickname_input",
+            )
+            st.session_state["upload_card_nickname"] = _card_nick.strip() or None
+        else:
+            st.session_state["upload_card_nickname"] = None
+
         # ── Duplicate warning (persists across reruns via session state) ── #
         dup_info = st.session_state.get("dup_info")
         if dup_info:
@@ -1897,6 +1994,7 @@ def _panel_upload():
                         use_azure,
                         overwrite=True,
                         user_id=user_id,
+                        card_nickname=st.session_state.get("upload_card_nickname"),
                     )
             with cancel_col:
                 if st.button("❌ Cancel", type="secondary",
@@ -1909,7 +2007,10 @@ def _panel_upload():
             if st.button("🚀 Process Statement", type="primary",
                          use_container_width=True, key="btn_process"):
                 user_id = st.session_state.get("user", {}).get("id", "default")
-                _run_upload(uploaded_file.getvalue(), use_azure, overwrite=False, user_id=user_id)
+                _run_upload(
+                    uploaded_file.getvalue(), use_azure, overwrite=False, user_id=user_id,
+                    card_nickname=st.session_state.get("upload_card_nickname"),
+                )
 
     # ── Statement History ────────────────────────────────────────────── #
     _render_statement_history()
@@ -2082,14 +2183,23 @@ def _render_coverage_calendar():
                 st.rerun()
 
 
-def _run_upload(file_bytes: bytes, use_azure: bool, overwrite: bool, user_id: str = "default"):
+def _run_upload(
+    file_bytes: bytes,
+    use_azure: bool,
+    overwrite: bool,
+    user_id: str = "default",
+    card_nickname: str | None = None,
+):
     """Write bytes to temp file, run pipeline, handle result."""
     with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as tmp:
         tmp.write(file_bytes)
         tmp_path = tmp.name
 
     with st.spinner("Processing… this may take 30–60 seconds"):
-        result = run_pipeline(tmp_path, use_azure=use_azure, overwrite=overwrite, user_id=user_id)
+        result = run_pipeline(
+            tmp_path, use_azure=use_azure, overwrite=overwrite,
+            user_id=user_id, card_nickname=card_nickname,
+        )
     os.unlink(tmp_path)
 
     if result.get("duplicate"):

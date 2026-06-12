@@ -74,6 +74,7 @@ def run_pipeline(
     use_azure: bool = True,
     overwrite: bool = False,
     user_id: str = "default",
+    card_nickname: str | None = None,
 ) -> dict:
     """
     Run the full Bronze → Silver → Gold pipeline for a given PDF.
@@ -199,6 +200,7 @@ def run_pipeline(
                     user_id=user_id,
                     bank=bank_key,
                     statement_month=statement_month,
+                    nickname=card_nickname or None,
                     credit_limit=summary.get("credit_limit"),
                     credit_limit_source="parsed" if summary.get("credit_limit") else "manual",
                     statement_balance=summary.get("statement_balance"),
