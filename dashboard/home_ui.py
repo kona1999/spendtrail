@@ -601,7 +601,7 @@ def _render_nav(show_auth_buttons: bool = True, show_currency: bool = False):
 #  LANDING PAGE                                                        #
 # ------------------------------------------------------------------ #
 
-def _demo_sankey_fig():
+def _demo_sankey_fig(height: int = 360):
     """Plotly Sankey with demo income→expense data for the landing hero."""
     try:
         import plotly.graph_objects as go
@@ -643,7 +643,7 @@ def _demo_sankey_fig():
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
         margin=dict(l=2, r=2, t=6, b=6),
-        height=360,
+        height=height,
         font=dict(
             family="-apple-system,BlinkMacSystemFont,'Inter',sans-serif",
             size=11, color="#c8b890",
@@ -652,51 +652,102 @@ def _demo_sankey_fig():
     return fig
 
 
+def _demo_monthly_bar_fig():
+    """6-month stacked bar chart for the landing analytics preview panel."""
+    try:
+        import plotly.graph_objects as go
+    except ImportError:
+        return None
+
+    months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun"]
+    traces = [
+        ("Housing",       [1850, 1850, 1850, 1850, 1850, 1850], "#5d9fe8"),
+        ("Food",          [680,  720,  810,  760,  820,  850],  "#e85d5d"),
+        ("Transport",     [320,  410,  380,  490,  420,  460],  "#e8c05d"),
+        ("Entertainment", [180,  260,  310,  290,  350,  310],  "#c45de8"),
+        ("Savings",       [900,  800, 1200, 1100, 1000, 1200],  "#5de896"),
+    ]
+    fig = go.Figure()
+    for name, vals, color in traces:
+        fig.add_trace(go.Bar(
+            name=name, x=months, y=vals,
+            marker_color=color, marker_opacity=0.85,
+            hovertemplate=f"<b>{name}</b>: $%{{y:,}}<extra></extra>",
+        ))
+    fig.update_layout(
+        barmode="stack",
+        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+        margin=dict(l=0, r=0, t=4, b=0), height=155,
+        showlegend=False,
+        xaxis=dict(
+            showgrid=False,
+            tickfont=dict(size=8.5, color="rgba(212,168,83,0.5)"),
+            ticklen=0,
+        ),
+        yaxis=dict(
+            showgrid=True, gridcolor="rgba(255,255,255,0.05)",
+            tickfont=dict(size=8, color="rgba(212,168,83,0.4)"),
+            tickprefix="$", tickformat=",.0f", ticklen=0,
+        ),
+        font=dict(family="-apple-system,'Inter',sans-serif"),
+    )
+    return fig
+
+
 def _landing_b_css() -> str:
-    """CSS overrides that apply the Terminal Gold palette on the landing page."""
-    return """
+    """CSS for landing page: dot-grid background, gold palette, AI glow animations."""
+    is_dark = st.session_state.get("theme") != "light"
+    dot_col = "rgba(124,106,255,0.065)" if is_dark else "rgba(100,82,220,0.04)"
+    return f"""
 <style>
+/* ── Dot-grid tech background ── */
+.stApp {{
+    background-image: radial-gradient({dot_col} 1px, transparent 1px) !important;
+    background-size: 28px 28px !important;
+}}
 /* ── Gold primary button ── */
-.stApp .stButton > button[kind="primary"] {
+.stApp .stButton > button[kind="primary"] {{
     background: linear-gradient(135deg, #d4a853 0%, #a07830 100%) !important;
     color: #0a0a0a !important;
     box-shadow: 0 4px 18px rgba(212,168,83,0.32) !important;
-    font-weight: 700 !important;
-    border: none !important;
-}
-.stApp .stButton > button[kind="primary"]:hover {
+    font-weight: 700 !important; border: none !important;
+}}
+.stApp .stButton > button[kind="primary"]:hover {{
     background: linear-gradient(135deg, #e0b860 0%, #b08840 100%) !important;
     box-shadow: 0 6px 26px rgba(212,168,83,0.48) !important;
     transform: translateY(-1px) !important;
-}
+}}
 /* ── Gold secondary button ── */
-.stApp .stButton > button[kind="secondary"] {
+.stApp .stButton > button[kind="secondary"] {{
     background: rgba(212,168,83,0.07) !important;
     color: #d4a853 !important;
     border: 1px solid rgba(212,168,83,0.26) !important;
-}
-.stApp .stButton > button[kind="secondary"]:hover {
+}}
+.stApp .stButton > button[kind="secondary"]:hover {{
     background: rgba(212,168,83,0.14) !important;
     border-color: rgba(212,168,83,0.52) !important;
     color: #f0e0b0 !important;
-}
+}}
 /* ── Gold input borders ── */
 .stApp .stTextInput > div > div > input,
-.stApp [data-baseweb="base-input"] input {
+.stApp [data-baseweb="base-input"] input {{
     border: 1px solid rgba(212,168,83,0.2) !important;
-}
+}}
 .stApp .stTextInput > div > div > input:focus,
-.stApp [data-baseweb="base-input"] input:focus {
+.stApp [data-baseweb="base-input"] input:focus {{
     border-color: #d4a853 !important;
     box-shadow: 0 0 0 3px rgba(212,168,83,0.14) !important;
-}
-/* ── Transparent Plotly bg ── */
+}}
+/* ── Transparent Plotly backgrounds ── */
 .stPlotlyChart > div,
-.js-plotly-plot .plotly .main-svg { background: transparent !important; }
-/* ── Ticker animation ── */
-@keyframes st-ticker { from{transform:translateX(0)} to{transform:translateX(-50%)} }
-/* ── Eyebrow pulse ── */
-@keyframes st-pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+.js-plotly-plot .plotly .main-svg {{ background: transparent !important; }}
+/* ── Animations ── */
+@keyframes st-ticker  {{ from{{transform:translateX(0)}} to{{transform:translateX(-50%)}} }}
+@keyframes st-pulse   {{ 0%,100%{{opacity:1}} 50%{{opacity:0.3}} }}
+@keyframes st-ai-glow {{
+    0%,100% {{ box-shadow: 0 0 10px rgba(124,106,255,0.12), 0 0 20px rgba(124,106,255,0.06); }}
+    50%     {{ box-shadow: 0 0 18px rgba(124,106,255,0.28), 0 0 36px rgba(124,106,255,0.10); }}
+}}
 </style>
 """
 
@@ -705,7 +756,7 @@ def _render_landing():
     t = _tv()
     st.markdown(_landing_b_css(), unsafe_allow_html=True)
 
-    # ── Minimal nav: logo + currency + theme toggle ── #
+    # ── Minimal nav: logo + currency + theme toggle ────────────────────── #
     nav_l, nav_c, _, nav_r = st.columns([4, 1.1, 2.5, 0.7])
     with nav_l:
         st.markdown(LOGO_HTML, unsafe_allow_html=True)
@@ -728,86 +779,105 @@ def _render_landing():
                      type="secondary", use_container_width=True):
             _toggle_theme()
 
-    st.markdown("<div style='height:6px'></div>", unsafe_allow_html=True)
+    st.markdown("<div style='height:4px'></div>", unsafe_allow_html=True)
 
-    # ── Hero: left (login) | right (Sankey) ── #
-    hero_l, hero_r = st.columns([1.0, 1.0], gap="large")
+    # ── Hero: left (AI copy + login) | right (analytics preview) ─────── #
+    hero_l, hero_r = st.columns([1.0, 1.1], gap="large")
 
-    # ─────────── LEFT: editorial copy + embedded login form ─────────── #
+    # ─────────── LEFT: AI copy + embedded login form ─────────────────── #
     with hero_l:
-        # Eyebrow pill (from Direction A)
+
+        # AI eyebrow badge — purple (distinguishes AI from gold data layer)
         st.markdown(
             """
             <div style="display:inline-flex;align-items:center;gap:8px;
-                        background:rgba(212,168,83,0.08);
-                        border:1px solid rgba(212,168,83,0.2);
+                        background:rgba(124,106,255,0.08);
+                        border:1px solid rgba(124,106,255,0.22);
                         border-radius:20px;padding:5px 14px;
-                        margin-bottom:24px;margin-top:8px">
+                        margin-bottom:22px;margin-top:8px;
+                        animation:st-ai-glow 3s infinite">
               <span style="display:inline-block;width:6px;height:6px;border-radius:50%;
-                           background:#d4a853;box-shadow:0 0 8px #d4a853;flex-shrink:0;
+                           background:#7c6aff;box-shadow:0 0 8px #7c6aff;flex-shrink:0;
                            animation:st-pulse 2.2s infinite"></span>
-              <span style="font-size:0.64rem;letter-spacing:0.18em;text-transform:uppercase;
-                           color:#d4a853;font-weight:700">Personal Finance Intelligence</span>
+              <span style="font-size:0.63rem;letter-spacing:0.18em;text-transform:uppercase;
+                           color:#9a8fff;font-weight:700">AI-Powered Financial Analytics</span>
             </div>
             """,
             unsafe_allow_html=True,
         )
 
-        # Headline
+        # Headline — gradient gold → teal
         st.markdown(
             f"""
-            <div style="margin-bottom:18px">
-              <div style="font-size:2.6rem;font-weight:300;color:{t['t45']};
-                          line-height:1.1;letter-spacing:-1px">
-                Finally know where<br>your money
-              </div>
-              <div style="font-size:2.6rem;font-weight:900;color:#d4a853;
-                          line-height:1.1;letter-spacing:-2px;font-style:italic">
-                actually goes.
+            <div style="margin-bottom:16px">
+              <div style="font-size:2.65rem;font-weight:300;color:{t['t40']};
+                          line-height:1.08;letter-spacing:-1.5px">Your finances,</div>
+              <div style="font-size:2.65rem;font-weight:900;
+                          background:linear-gradient(110deg,#d4a853 0%,#f0c870 40%,#00d4ff 100%);
+                          -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+                          background-clip:text;line-height:1.08;letter-spacing:-2px">
+                analyzed by AI.
               </div>
             </div>
             """,
             unsafe_allow_html=True,
         )
 
-        # Description
+        # Subtitle
         st.markdown(
             f"""
-            <div style="font-size:0.87rem;color:{t['t35']};line-height:1.8;
-                        max-width:370px;margin-bottom:24px">
-              Upload any bank statement. SpendTrail handles categorisation,
-              budgets, goals, and a full financial health picture — privately,
-              with no bank connection required.
+            <div style="font-size:0.87rem;color:{t['t35']};line-height:1.78;
+                        max-width:365px;margin-bottom:20px">
+              Connect your banks live via Plaid, link crypto wallets and exchanges,
+              sync Splitwise balances, or upload PDF statements — SpendTrail unifies
+              every source into 16 AI-powered charts and a complete net-worth picture.
             </div>
             """,
             unsafe_allow_html=True,
         )
 
-        # Login card wrapper open
+        # Feature checkmarks
+        for feat in [
+            "Plaid live sync · 12,000+ institutions · auto-updating transactions",
+            "Crypto wallets (EVM) + 100+ exchanges · Splitwise balance tracking",
+            "16 AI charts · PDF upload · budgets · health score · net worth",
+        ]:
+            st.markdown(
+                f"""
+                <div style="display:flex;align-items:flex-start;gap:9px;margin-bottom:8px">
+                  <span style="color:#d4a853;font-size:0.75rem;margin-top:1px;flex-shrink:0">✦</span>
+                  <span style="font-size:0.82rem;color:{t['t45']};line-height:1.4">{feat}</span>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
+        st.markdown("<div style='height:20px'></div>", unsafe_allow_html=True)
+
+        # Login card
         st.markdown(
             f"""
             <div style="background:rgba(212,168,83,0.04);
-                        border:1px solid rgba(212,168,83,0.12);
-                        border-radius:16px;padding:22px 22px 6px">
-              <div style="font-size:0.88rem;font-weight:600;
-                          color:{t['t']};margin-bottom:18px">
-                Sign in to your dashboard
+                        border:1px solid rgba(212,168,83,0.13);
+                        border-radius:16px;padding:18px 18px 4px">
+              <div style="display:flex;align-items:center;gap:8px;margin-bottom:14px">
+                <div style="width:6px;height:6px;border-radius:50%;background:#d4a853;
+                            box-shadow:0 0 8px rgba(212,168,83,0.55)"></div>
+                <div style="font-size:0.82rem;font-weight:600;color:{t['t45']};
+                            letter-spacing:0.01em">Sign in to your dashboard</div>
               </div>
             </div>
             """,
             unsafe_allow_html=True,
         )
 
-        # Google OAuth
         _render_google_btn()
-
         st.markdown(
             f"<p style='text-align:center;color:{t['t28']};font-size:0.78rem;"
-            f"margin:10px 0'>— or —</p>",
+            f"margin:10px 0'>— or continue with email —</p>",
             unsafe_allow_html=True,
         )
 
-        # Email + password inputs
         email_val = st.text_input(
             "Email", placeholder="you@example.com",
             key="landing_email", label_visibility="collapsed",
@@ -848,125 +918,265 @@ def _render_landing():
 
         st.markdown("<div style='height:10px'></div>", unsafe_allow_html=True)
 
-        # Ticker tape (Direction B)
+        # Ticker tape
         ticker_items = [
-            "Automatic categorisation", "50/30/20 budgeting",
-            "Cash flow Sankey", "Financial health score",
-            "Savings goals", "Subscription detection",
-            "10 banks supported", "No bank connection needed",
+            "Plaid Live Bank Sync", "12,000+ Institutions",
+            "Crypto Wallets (EVM)", "100+ Exchanges via ccxt",
+            "Splitwise Balances", "PDF Statement Upload",
+            "16 AI-Powered Charts", "Net Worth Tracking",
+            "50/30/20 Budgeting", "Financial Health Score",
+            "Subscription Detection", "GDPR Data Export",
         ]
         items_html = "".join(
-            f"<span style='color:rgba(212,168,83,0.35);font-size:0.68rem;"
+            f"<span style='color:rgba(212,168,83,0.35);font-size:0.67rem;"
             f"letter-spacing:0.08em;white-space:nowrap'>"
-            f"<span style='color:rgba(212,168,83,0.2)'>✦</span>&nbsp;{item}</span>"
+            f"<span style='color:rgba(212,168,83,0.18)'>✦</span>&nbsp;{item}</span>"
             for item in ticker_items * 2
         )
         st.markdown(
             f"""
-            <div style="overflow:hidden;margin-top:20px;padding-top:16px;
+            <div style="overflow:hidden;margin-top:18px;padding-top:14px;
                         border-top:1px solid rgba(212,168,83,0.08)">
-              <div style="display:flex;gap:28px;white-space:nowrap;
-                          animation:st-ticker 24s linear infinite">{items_html}</div>
+              <div style="display:flex;gap:26px;white-space:nowrap;
+                          animation:st-ticker 28s linear infinite">{items_html}</div>
             </div>
             """,
             unsafe_allow_html=True,
         )
 
-    # ─────────── RIGHT: demo Sankey + stats strip ─────────── #
+    # ─────────── RIGHT: Live analytics preview panel ──────────────────── #
     with hero_r:
-        st.markdown(
-            """
-            <div style="font-size:0.6rem;letter-spacing:0.2em;text-transform:uppercase;
-                        color:rgba(212,168,83,0.4);margin-bottom:8px;margin-top:10px">
-              Your cash flow — visualized
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
+        from datetime import datetime
+        month_label = datetime.now().strftime("%b %Y")
 
-        fig = _demo_sankey_fig()
-        if fig:
-            st.plotly_chart(
-                fig, use_container_width=True,
-                config={"displayModeBar": False},
-            )
-
-        # Stats strip
+        # Preview header
         st.markdown(
             f"""
-            <div style="display:flex;gap:20px;flex-wrap:wrap;padding:14px 0;
-                        border-top:1px solid rgba(212,168,83,0.1)">
-              <div>
-                <div style="font-size:0.58rem;color:rgba(212,168,83,0.38);
-                            letter-spacing:0.12em;text-transform:uppercase;margin-bottom:3px">
-                  Total Income</div>
-                <div style="font-size:1rem;font-weight:700;color:#d4a853">$7,600</div>
+            <div style="display:flex;align-items:center;justify-content:space-between;
+                        margin-top:10px;margin-bottom:6px">
+              <div style="display:flex;align-items:center;gap:7px">
+                <span style="display:inline-block;width:7px;height:7px;border-radius:50%;
+                             background:#5de896;box-shadow:0 0 10px rgba(93,232,150,0.65);
+                             animation:st-pulse 2s infinite"></span>
+                <span style="font-size:0.6rem;letter-spacing:0.2em;text-transform:uppercase;
+                             color:rgba(212,168,83,0.6);font-weight:700">Live Analytics Preview</span>
               </div>
-              <div>
-                <div style="font-size:0.58rem;color:rgba(212,168,83,0.38);
-                            letter-spacing:0.12em;text-transform:uppercase;margin-bottom:3px">
-                  Total Spent</div>
-                <div style="font-size:1rem;font-weight:700;color:{t['t55']}">$6,070</div>
-              </div>
-              <div>
-                <div style="font-size:0.58rem;color:rgba(212,168,83,0.38);
-                            letter-spacing:0.12em;text-transform:uppercase;margin-bottom:3px">
-                  Net Saved</div>
-                <div style="font-size:1rem;font-weight:700;color:#5de896">$1,200</div>
-              </div>
-              <div style="margin-left:auto">
-                <div style="font-size:0.58rem;color:rgba(212,168,83,0.38);
-                            letter-spacing:0.12em;text-transform:uppercase;margin-bottom:3px">
-                  Savings Rate</div>
-                <div style="font-size:1rem;font-weight:700;color:#5de896">15.8%</div>
+              <span style="font-size:0.58rem;color:rgba(212,168,83,0.35);
+                           font-family:'SF Mono','Fira Code',monospace">{month_label}</span>
+            </div>
+            <div style="height:1px;background:linear-gradient(90deg,
+                        rgba(124,106,255,0.35),rgba(0,212,255,0.2),rgba(212,168,83,0.1),transparent);
+                        margin-bottom:12px"></div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+        # KPI cards — 4 metrics with deltas
+        kpi_data = [
+            ("$7,600", "Income",  "#d4a853", "▲ 12%",   "#5de896"),
+            ("$6,070", "Spent",   t["t55"],  "▼ 4%",    "#5de896"),
+            ("$1,200", "Saved",   "#5de896", "▲ 8%",    "#5de896"),
+            ("15.8%",  "Rate",    "#00d4ff", "▲ 2.1pp", "#5de896"),
+        ]
+        kpi_html = "".join(
+            f"""<div style="flex:1;min-width:0;padding:9px 8px 7px;
+                        background:rgba(255,255,255,0.025);
+                        border:1px solid rgba(255,255,255,0.07);
+                        border-radius:10px;text-align:center">
+              <div style="font-size:0.95rem;font-weight:800;color:{col};
+                          font-variant-numeric:tabular-nums;letter-spacing:-0.5px;
+                          font-family:'SF Mono','Fira Code',monospace">{val}</div>
+              <div style="font-size:0.52rem;color:rgba(212,168,83,0.42);
+                          letter-spacing:0.12em;text-transform:uppercase;margin:2px 0">{lbl}</div>
+              <div style="font-size:0.58rem;color:{dcol};font-weight:600">{delta}</div>
+            </div>"""
+            for val, lbl, col, delta, dcol in kpi_data
+        )
+        st.markdown(
+            f'<div style="display:flex;gap:7px;margin-bottom:14px">{kpi_html}</div>',
+            unsafe_allow_html=True,
+        )
+
+        # Monthly Spend section
+        st.markdown(
+            """
+            <div style="display:flex;align-items:center;justify-content:space-between;
+                        margin-bottom:4px">
+              <span style="font-size:0.55rem;letter-spacing:0.18em;text-transform:uppercase;
+                           color:rgba(212,168,83,0.45);font-weight:700">Monthly Spend</span>
+              <div style="display:flex;gap:8px;align-items:center">
+                <span style="display:inline-block;width:7px;height:7px;border-radius:1px;background:#5d9fe8;opacity:0.75"></span>
+                <span style="font-size:0.5rem;color:rgba(212,168,83,0.38)">Housing</span>
+                <span style="display:inline-block;width:7px;height:7px;border-radius:1px;background:#e85d5d;opacity:0.75"></span>
+                <span style="font-size:0.5rem;color:rgba(212,168,83,0.38)">Food</span>
+                <span style="display:inline-block;width:7px;height:7px;border-radius:1px;background:#5de896;opacity:0.75"></span>
+                <span style="font-size:0.5rem;color:rgba(212,168,83,0.38)">Savings</span>
               </div>
             </div>
             """,
             unsafe_allow_html=True,
         )
 
-    # ── Divider ── #
+        fig_bar = _demo_monthly_bar_fig()
+        if fig_bar:
+            st.plotly_chart(fig_bar, use_container_width=True,
+                            config={"displayModeBar": False})
+
+        # Cash Flow section divider
+        st.markdown(
+            """
+            <div style="display:flex;align-items:center;gap:8px;margin:6px 0 4px">
+              <div style="flex:1;height:1px;background:rgba(212,168,83,0.08)"></div>
+              <span style="font-size:0.55rem;letter-spacing:0.18em;text-transform:uppercase;
+                           color:rgba(212,168,83,0.45);font-weight:700;white-space:nowrap">
+                Cash Flow
+              </span>
+              <div style="flex:1;height:1px;background:rgba(212,168,83,0.08)"></div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+        fig_sankey = _demo_sankey_fig(height=230)
+        if fig_sankey:
+            st.plotly_chart(fig_sankey, use_container_width=True,
+                            config={"displayModeBar": False})
+
+    # ── Section divider ───────────────────────────────────────────────── #
     st.markdown(
         "<div style='height:1px;background:linear-gradient(90deg,"
-        "transparent,rgba(212,168,83,0.12),transparent);"
-        "margin:36px 0 32px'></div>",
+        "transparent,rgba(124,106,255,0.15),rgba(0,212,255,0.1),transparent);"
+        "margin:28px 0 36px'></div>",
         unsafe_allow_html=True,
     )
 
-    # ── Feature cards (Direction A style, 4 columns) ── #
-    feature_data = [
-        ("📊", "16 interactive charts",
-         "Donut, stacked bar, Sankey, heat map — every angle of your spending."),
-        ("🏦", "10 banks supported",
-         "Amex, Chase, BofA, HDFC, ICICI, SBI, Discover, Citi, Zolve and more."),
-        ("🎯", "50/30/20 budgeting",
-         "Automatic needs vs wants vs savings classification from your real data."),
-        ("🔒", "Zero bank connection",
-         "Upload PDF statements. Your credentials never leave your device."),
+    # ── Features section header ───────────────────────────────────────── #
+    st.markdown(
+        f"""
+        <div style="text-align:center;margin-bottom:28px">
+          <div style="font-size:0.6rem;letter-spacing:0.2em;text-transform:uppercase;
+                      color:rgba(124,106,255,0.75);font-weight:700;margin-bottom:8px">
+            Connect everything · Understand everything
+          </div>
+          <div style="font-size:1.42rem;font-weight:800;color:{t['t']};letter-spacing:-0.5px">
+            Every account, asset, and transaction — unified
+          </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    # ── Feature grid: Row 1 = data sources, Row 2 = analytics ────────── #
+    feat_rows = [
+        [
+            ("◈", "#7c6aff", "Plaid · 12,000+ Banks",
+             "Connect Chase, BofA, Amex, Wells Fargo and 12,000+ more live. "
+             "Transactions sync automatically via OAuth — read-only, encrypted at rest."),
+            ("◉", "#00d4ff", "Crypto Wallets & Exchanges",
+             "Link any EVM address (Ethereum, Polygon, Base) via Zerion, or connect "
+             "100+ exchanges — Coinbase, Binance, Kraken — with a read-only API key."),
+            ("◎", "#5de896", "Splitwise · PDF Upload",
+             "Splitwise net balances sync as net-worth offsets. Or upload PDF statements "
+             "from 10+ banks (Amex, Chase, BofA, HDFC, ICICI, SBI, Citi, Discover…)."),
+        ],
+        [
+            ("◇", "#d4a853", "16 AI-Powered Charts",
+             "Sankey, donut, stacked bar, budget vs actual — every angle of your spending "
+             "and cash flow, built automatically from all connected sources."),
+            ("▣", "#c45de8", "Budget & 50/30/20 Tracking",
+             "Set per-category targets and see real vs budgeted. Auto-classifies every "
+             "transaction into Needs / Wants / Savings for the 50/30/20 rule."),
+            ("△", "#e85d5d", "Net Worth & Health Score",
+             "Bank balances + crypto assets + Splitwise offsets = live net worth. "
+             "Composite health score from savings rate, budget discipline, and trends."),
+        ],
     ]
-    fcols = st.columns(4)
-    for col, (icon, title, desc) in zip(fcols, feature_data):
+
+    for row in feat_rows:
+        fcols = st.columns(3)
+        for col, (icon, color, title, desc) in zip(fcols, row):
+            with col:
+                st.markdown(
+                    f"""
+                    <div style="background:rgba(255,255,255,0.02);
+                                border:1px solid rgba(255,255,255,0.06);
+                                border-radius:14px;padding:20px 18px;margin-bottom:12px">
+                      <div style="font-size:1.15rem;color:{color};
+                                  margin-bottom:10px;opacity:0.9">{icon}</div>
+                      <div style="font-size:0.83rem;font-weight:700;
+                                  color:{t['t']};margin-bottom:6px">{title}</div>
+                      <div style="font-size:0.72rem;color:{t['t30']};
+                                  line-height:1.62">{desc}</div>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
+
+    # ── How it works ─────────────────────────────────────────────────── #
+    st.markdown(
+        "<div style='height:1px;background:linear-gradient(90deg,"
+        "transparent,rgba(212,168,83,0.1),transparent);"
+        "margin:8px 0 36px'></div>",
+        unsafe_allow_html=True,
+    )
+
+    st.markdown(
+        f"""
+        <div style="text-align:center;margin-bottom:28px">
+          <div style="font-size:0.6rem;letter-spacing:0.2em;text-transform:uppercase;
+                      color:rgba(212,168,83,0.65);font-weight:700;margin-bottom:8px">
+            How it works
+          </div>
+          <div style="font-size:1.42rem;font-weight:800;color:{t['t']};letter-spacing:-0.5px">
+            Connect your accounts. See the full picture.
+          </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    step_cols = st.columns(3)
+    steps = [
+        ("01", "#7c6aff", "Connect your sources",
+         "Link banks via Plaid, paste your crypto wallet address, connect an exchange, "
+         "or upload a PDF statement — any combination works."),
+        ("02", "#d4a853", "AI processes everything",
+         "Transactions are categorized, balances aggregated, crypto valued in USD, "
+         "and net worth calculated across every source — automatically."),
+        ("03", "#00d4ff", "Explore the full picture",
+         "16 charts, live net worth, budget tracking, health score, and savings goals — "
+         "all updated with every sync."),
+    ]
+    for col, (num, color, title, desc) in zip(step_cols, steps):
         with col:
             st.markdown(
                 f"""
-                <div style="background:rgba(212,168,83,0.025);
-                            border:1px solid rgba(212,168,83,0.08);
-                            border-radius:14px;padding:20px 16px;
-                            transition:all 0.2s">
-                  <div style="font-size:1.25rem;margin-bottom:10px">{icon}</div>
-                  <div style="font-size:0.81rem;font-weight:600;
-                              color:{t['t']};margin-bottom:6px">{title}</div>
-                  <div style="font-size:0.71rem;color:{t['t30']};
-                              line-height:1.6">{desc}</div>
+                <div style="text-align:center;padding:22px 16px">
+                  <div style="font-size:2.4rem;font-weight:900;
+                              background:linear-gradient(135deg,{color},transparent);
+                              -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+                              background-clip:text;
+                              letter-spacing:-2px;margin-bottom:12px;
+                              font-variant-numeric:tabular-nums">{num}</div>
+                  <div style="font-size:0.85rem;font-weight:700;
+                              color:{t['t']};margin-bottom:8px">{title}</div>
+                  <div style="font-size:0.74rem;color:{t['t30']};line-height:1.65">{desc}</div>
                 </div>
                 """,
                 unsafe_allow_html=True,
             )
 
+    # ── Privacy footer ────────────────────────────────────────────────── #
     st.markdown(
-        f"<p style='color:{t['t12']};font-size:0.72rem;"
-        f"margin-top:24px;letter-spacing:0.04em'>"
-        "All data processed locally on your machine. Nothing is shared.</p>",
+        f"""
+        <div style="text-align:center;margin-top:32px;padding-top:20px;
+                    border-top:1px solid rgba(212,168,83,0.06)">
+          <span style="font-size:0.68rem;color:{t['t12']};letter-spacing:0.04em">
+            Plaid tokens encrypted at rest (AES-256) · Read-only bank access · No payment permissions ·
+            Crypto keys never leave your device · GDPR data export available
+          </span>
+        </div>
+        """,
         unsafe_allow_html=True,
     )
 
@@ -977,16 +1187,87 @@ def _render_landing():
 def _auth_left_html() -> str:
     t = _tv()
     return f"""
-<div class="spendtrail-auth-editorial" style="padding:80px 32px 40px 0">
-  <div style="font-size:0.65rem;letter-spacing:0.2em;text-transform:uppercase;
-              color:#7c6aff;font-weight:700;margin-bottom:28px">SpendTrail</div>
-  <div style="font-size:2.5rem;font-weight:300;color:{t['t40']};
+<div class="spendtrail-auth-editorial" style="padding:72px 32px 40px 0">
+
+  <!-- Brand -->
+  <div style="font-size:0.65rem;letter-spacing:0.22em;text-transform:uppercase;
+              background:linear-gradient(90deg,#7c6aff,#00d4ff);
+              -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+              background-clip:text;font-weight:800;margin-bottom:24px">SpendTrail</div>
+
+  <!-- Connected sources strip -->
+  <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:22px">
+    <div style="display:flex;align-items:center;justify-content:space-between;
+                padding:8px 12px;background:rgba(124,106,255,0.04);
+                border:1px solid rgba(124,106,255,0.1);border-radius:10px">
+      <span style="display:flex;align-items:center;gap:6px">
+        <span style="width:5px;height:5px;border-radius:50%;background:#7c6aff;flex-shrink:0;display:inline-block"></span>
+        <span style="font-size:0.6rem;color:rgba(124,106,255,0.6);
+                     text-transform:uppercase;letter-spacing:0.1em">Plaid · Banks</span>
+      </span>
+      <span style="font-size:0.88rem;font-weight:800;color:#7c6aff;
+                   font-family:'SF Mono','Fira Code',monospace">12,000+</span>
+    </div>
+    <div style="display:flex;align-items:center;justify-content:space-between;
+                padding:8px 12px;background:rgba(0,212,255,0.04);
+                border:1px solid rgba(0,212,255,0.1);border-radius:10px">
+      <span style="display:flex;align-items:center;gap:6px">
+        <span style="width:5px;height:5px;border-radius:50%;background:#00d4ff;flex-shrink:0;display:inline-block"></span>
+        <span style="font-size:0.6rem;color:rgba(0,212,255,0.6);
+                     text-transform:uppercase;letter-spacing:0.1em">Crypto · Exchanges</span>
+      </span>
+      <span style="font-size:0.88rem;font-weight:800;color:#00d4ff;
+                   font-family:'SF Mono','Fira Code',monospace">100+</span>
+    </div>
+    <div style="display:flex;align-items:center;justify-content:space-between;
+                padding:8px 12px;background:rgba(93,232,150,0.04);
+                border:1px solid rgba(93,232,150,0.1);border-radius:10px">
+      <span style="display:flex;align-items:center;gap:6px">
+        <span style="width:5px;height:5px;border-radius:50%;background:#5de896;flex-shrink:0;display:inline-block"></span>
+        <span style="font-size:0.6rem;color:rgba(93,232,150,0.5);
+                     text-transform:uppercase;letter-spacing:0.1em">Splitwise · PDF</span>
+      </span>
+      <span style="font-size:0.88rem;font-weight:800;color:#5de896;
+                   font-family:'SF Mono','Fira Code',monospace">10+ banks</span>
+    </div>
+  </div>
+
+  <!-- Micro trend chart (SVG) -->
+  <div style="margin-bottom:26px;padding:10px 12px;
+              background:rgba(124,106,255,0.04);
+              border:1px solid rgba(124,106,255,0.1);border-radius:10px">
+    <div style="font-size:0.52rem;letter-spacing:0.15em;text-transform:uppercase;
+                color:rgba(124,106,255,0.55);margin-bottom:8px">Net Worth Trend</div>
+    <svg viewBox="0 0 200 52" xmlns="http://www.w3.org/2000/svg" width="100%">
+      <defs>
+        <linearGradient id="auth-line-g" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stop-color="#7c6aff" stop-opacity="0.9"/>
+          <stop offset="100%" stop-color="#00d4ff" stop-opacity="0.9"/>
+        </linearGradient>
+        <linearGradient id="auth-fill-g" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#7c6aff" stop-opacity="0.22"/>
+          <stop offset="100%" stop-color="#7c6aff" stop-opacity="0"/>
+        </linearGradient>
+      </defs>
+      <path d="M0 46 C22 40,38 36,55 30 C72 24,82 34,100 24 C118 14,132 20,152 12 C168 6,184 10,200 4 L200 52 L0 52Z"
+            fill="url(#auth-fill-g)"/>
+      <path d="M0 46 C22 40,38 36,55 30 C72 24,82 34,100 24 C118 14,132 20,152 12 C168 6,184 10,200 4"
+            stroke="url(#auth-line-g)" stroke-width="2" fill="none"
+            stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="200" cy="4" r="3.2" fill="#00d4ff"/>
+      <circle cx="200" cy="4" r="7" fill="#00d4ff" opacity="0.15"/>
+    </svg>
+  </div>
+
+  <!-- Headline -->
+  <div style="font-size:2.4rem;font-weight:300;color:{t['t40']};
               line-height:1.15;letter-spacing:-0.5px">Your money,</div>
-  <div style="font-size:2.5rem;font-weight:900;color:{t['t']};
-              line-height:1.15;letter-spacing:-1.5px;margin-bottom:44px">finally clear.</div>
-  <div style="font-size:0.78rem;color:{t['t18']};line-height:1.85;
-              max-width:230px">
-    All data stays on your machine.<br>Nothing is ever shared.
+  <div style="font-size:2.4rem;font-weight:900;color:{t['t']};
+              line-height:1.15;letter-spacing:-1.5px;margin-bottom:24px">finally clear.</div>
+
+  <!-- Privacy note -->
+  <div style="font-size:0.73rem;color:{t['t18']};line-height:1.85;max-width:240px">
+    All data stays on your machine.<br>Zero bank connection required.
   </div>
 </div>
 """
