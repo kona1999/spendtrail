@@ -3,7 +3,7 @@ import { Link, Navigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   TrendingUp, Upload, Bot, BarChart3, Shield, Zap,
-  ChevronRight, CheckCircle2, ArrowRight,
+  ChevronRight, CheckCircle2, ArrowRight, Building2, Coins, Users,
 } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import Brand from "../components/Brand";
@@ -19,9 +19,9 @@ const SANKEY: any = {
   node: {
     pad: 14, thickness: 12,
     line: { color: "rgba(0,0,0,0)", width: 0 },
-    label: ["Salary","Freelance","Other","Income",
+    label: ["Salary","Freelance","Crypto","Income",
             "Housing","Food","Transport","Shopping","Entertainment","Savings"],
-    color: ["#d4a853","#c49843","#b48833","#d4a853",
+    color: ["#d4a853","#c49843","#7c6aff","#d4a853",
             "#5d9fe8","#e85d5d","#e8c05d","#c45de8","#5dd8e8","#5de896"],
     customdata: ["$5,200","$1,800","$600","$7,600",
                  "$1,850","$820","$490","$600","$310","$1,200"],
@@ -32,7 +32,7 @@ const SANKEY: any = {
     target: [3,3,3, 4,5,6,7,8,9],
     value:  [5200,1800,600, 1850,820,490,600,310,1200],
     color: [
-      "rgba(212,168,83,0.22)","rgba(212,168,83,0.16)","rgba(212,168,83,0.10)",
+      "rgba(212,168,83,0.22)","rgba(212,168,83,0.16)","rgba(124,106,255,0.18)",
       "rgba(93,159,232,0.28)","rgba(232,93,93,0.28)","rgba(232,192,93,0.28)",
       "rgba(196,93,232,0.25)","rgba(93,216,232,0.25)","rgba(93,232,150,0.32)",
     ],
@@ -51,72 +51,93 @@ const SANKEY_LAYOUT: any = {
 
 const FEATURES = [
   {
-    icon: Upload,
+    icon: Building2,
     color: "text-blue-400",
     bg: "bg-blue-400/10",
-    title: "Upload, don't connect",
-    desc: "Upload your bank PDF statements. Your login credentials never leave your device — no open banking, no OAuth.",
+    title: "12,000+ banks via Plaid",
+    desc: "Connect any US bank account with one click through Plaid's secure OAuth flow. Read-only access — SpendTrail never sees your banking password.",
   },
   {
-    icon: BarChart3,
+    icon: Coins,
+    color: "text-violet-400",
+    bg: "bg-violet-400/10",
+    title: "Crypto wallets & exchanges",
+    desc: "Track EVM wallet balances (via Zerion) and 100+ exchanges (Binance, Coinbase, Kraken…) with read-only API keys. Your private key never leaves your device.",
+  },
+  {
+    icon: Users,
     color: "text-emerald-400",
     bg: "bg-emerald-400/10",
-    title: "16 interactive charts",
-    desc: "Donut, stacked bar, Sankey, trend lines — every angle of your spending across 9 analysis tabs.",
+    title: "Splitwise net worth",
+    desc: "Link your Splitwise account to pull shared-expense balances into your net worth snapshot. See exactly what you're owed — and what you owe.",
+  },
+  {
+    icon: Upload,
+    color: "text-cyan-400",
+    bg: "bg-cyan-400/10",
+    title: "PDF statement upload",
+    desc: "No bank connection? Just upload a PDF. Auto-detected for Amex, Chase, BofA, HDFC, ICICI, SBI, Discover, Citi, and more — no config needed.",
   },
   {
     icon: Bot,
-    color: "text-violet-400",
-    bg: "bg-violet-400/10",
-    title: "Ask AI anything",
-    desc: "Claude-powered analyst with full RAG context over your transactions. Ask 'why did I overspend in March?' and get a real answer.",
-  },
-  {
-    icon: Shield,
     color: "text-amber-400",
     bg: "bg-amber-400/10",
-    title: "Privacy by design",
-    desc: "All PII masked at parse time. Account numbers reduced to last 4 digits. You own your data and can delete it any time.",
+    title: "AI analyst (Claude-powered)",
+    desc: "Ask anything about your finances in plain English. Full RAG context over your transactions — 'why did I overspend in March?' gets a real answer.",
+  },
+  {
+    icon: BarChart3,
+    color: "text-rose-400",
+    bg: "bg-rose-400/10",
+    title: "16 interactive charts",
+    desc: "Donut, stacked bar, Sankey cash-flow, trend lines, budget vs actual — every angle of your spending across 9 analysis tabs.",
   },
   {
     icon: TrendingUp,
-    color: "text-cyan-400",
-    bg: "bg-cyan-400/10",
-    title: "Forecasting & net worth",
-    desc: "Month-end spend forecasting, debt + EMI tracking, savings goals, and a live net-worth snapshot.",
+    color: "text-teal-400",
+    bg: "bg-teal-400/10",
+    title: "Net worth & forecasting",
+    desc: "Live net-worth snapshot across bank accounts, crypto, and shared expenses. Month-end spend forecasting, savings goals, debt & EMI tracking.",
+  },
+  {
+    icon: Shield,
+    color: "text-green-400",
+    bg: "bg-green-400/10",
+    title: "Privacy by design",
+    desc: "Bank tokens AES-256 encrypted at rest. PII masked at parse time — account numbers reduced to last 4 digits. You own your data; delete it any time.",
   },
   {
     icon: Zap,
-    color: "text-rose-400",
-    bg: "bg-rose-400/10",
-    title: "10 banks supported",
-    desc: "Auto-detected: Amex, Chase, BofA (checking + credit), HDFC, ICICI, SBI, Discover, Citi, Zolve — no config needed.",
+    color: "text-orange-400",
+    bg: "bg-orange-400/10",
+    title: "Instant, zero-config setup",
+    desc: "Connect a bank or upload a PDF and get insights in seconds. No spreadsheets, no manual entry, no shared passwords.",
   },
 ];
 
 const STEPS = [
   {
     n: "01",
-    title: "Upload a statement",
-    desc: "Drag and drop a PDF bank statement. SpendTrail auto-detects the bank and parser.",
+    title: "Connect your money",
+    desc: "Link a bank via Plaid, add a crypto wallet or exchange, connect Splitwise — or just upload a PDF statement. Mix and match.",
   },
   {
     n: "02",
-    title: "Instant analysis",
-    desc: "Transactions are parsed, categorised, and aggregated in seconds. PII masked automatically.",
+    title: "AI builds your picture",
+    desc: "Transactions are pulled, parsed, categorised, and aggregated across all sources in seconds. PII masked automatically.",
   },
   {
     n: "03",
-    title: "Understand your money",
-    desc: "Explore 16 charts, set budgets, track goals, and ask the AI analyst anything about your finances.",
+    title: "Understand everything",
+    desc: "Explore 16 charts, set budgets, track net worth across assets, and ask the AI analyst anything about your finances.",
   },
 ];
 
 const STATS = [
-  { value: "16", label: "Interactive charts" },
-  { value: "10", label: "Banks supported" },
-  { value: "0",  label: "Bank connections" },
-  { value: "∞",  label: "Statements you can track" },
+  { value: "12,000+", label: "Banks via Plaid" },
+  { value: "100+",    label: "Crypto exchanges" },
+  { value: "16",      label: "Interactive charts" },
+  { value: "0",       label: "Passwords stored" },
 ];
 
 // ── Pricing card ──────────────────────────────────────────────────────────────
@@ -257,20 +278,30 @@ export default function Landing() {
       {/* ── Hero ──────────────────────────────────────────────────────── */}
       <section className="mx-auto max-w-6xl px-6 pt-20 pb-16 grid lg:grid-cols-2 gap-12 items-center">
         <div>
-          <div className="inline-flex items-center gap-2 text-xs font-medium text-accent bg-accent/10 px-3 py-1 rounded-full mb-6">
+          <div className="inline-flex items-center gap-2 text-xs font-medium text-violet-400 bg-violet-400/10 px-3 py-1 rounded-full mb-6">
             <Zap className="w-3.5 h-3.5" />
-            No bank connection required
+            AI-powered · Plaid · Crypto · Splitwise · PDF
           </div>
           <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight leading-tight mb-5">
-            Track every dollar.{" "}
-            <span className="bg-gradient-to-r from-blue-400 to-emerald-400 bg-clip-text text-transparent">
-              Understand your money.
+            Your complete financial picture.{" "}
+            <span className="bg-gradient-to-r from-violet-400 to-cyan-400 bg-clip-text text-transparent">
+              Powered by AI.
             </span>
           </h1>
           <p className="text-lg text-muted mb-8 leading-relaxed">
-            Upload a PDF bank statement and get instant, AI-powered analysis of your spending —
-            without sharing your login credentials with anyone.
+            Connect 12,000+ banks via Plaid, track crypto wallets and exchanges, sync Splitwise balances,
+            or upload PDF statements — then ask the AI analyst anything about your money.
           </p>
+          <div className="flex flex-col sm:flex-row gap-3 mb-6">
+            <div className="flex items-center gap-2 text-sm text-muted">
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              Read-only bank access via Plaid OAuth
+            </div>
+            <div className="flex items-center gap-2 text-sm text-muted">
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              No private keys ever stored
+            </div>
+          </div>
           <div className="flex flex-wrap gap-3">
             <button onClick={() => openAuth("signup")} className="btn-primary inline-flex items-center gap-2 text-base px-6 py-3">
               Start for free
@@ -286,7 +317,7 @@ export default function Landing() {
         {/* Demo chart */}
         <div className="relative rounded-2xl border border-border bg-panel overflow-hidden shadow-xl">
           <div className="px-4 pt-4 pb-1 flex items-center justify-between border-b border-border">
-            <span className="text-sm font-medium">Cash Flow — This Month</span>
+            <span className="text-sm font-medium">Cash Flow — All Sources</span>
             <div className="flex gap-1.5">
               {["bg-red-400","bg-amber-400","bg-emerald-400"].map((c) => (
                 <span key={c} className={`w-2.5 h-2.5 rounded-full ${c}`} />
@@ -318,8 +349,20 @@ export default function Landing() {
         </div>
       </section>
 
-      {/* ── Stats strip ──────────────────────────────────────────────── */}
+      {/* ── Connector logos strip ─────────────────────────────────────── */}
       <section className="border-y border-border bg-panel/50">
+        <div className="mx-auto max-w-6xl px-6 py-6">
+          <p className="text-center text-xs text-muted uppercase tracking-widest mb-5">Integrates with</p>
+          <div className="flex flex-wrap justify-center items-center gap-x-10 gap-y-3 text-sm font-semibold text-muted">
+            {["Plaid  ·  12,000+ banks", "Binance", "Coinbase", "Kraken", "Zerion (EVM wallets)", "Splitwise"].map((name) => (
+              <span key={name} className="opacity-60 hover:opacity-100 transition-opacity">{name}</span>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ── Stats strip ──────────────────────────────────────────────── */}
+      <section className="border-b border-border">
         <div className="mx-auto max-w-6xl px-6 py-8 grid grid-cols-2 sm:grid-cols-4 gap-6 text-center">
           {STATS.map((s) => (
             <div key={s.label}>
@@ -334,11 +377,11 @@ export default function Landing() {
       <section id="features" className="mx-auto max-w-6xl px-6 py-20">
         <div className="text-center mb-12">
           <h2 className="text-3xl font-extrabold tracking-tight mb-3">
-            Everything your finances need
+            Every source. One dashboard.
           </h2>
           <p className="text-muted max-w-xl mx-auto">
-            From raw PDFs to actionable insights in seconds. No spreadsheets, no manual entry,
-            no shared passwords.
+            Bank accounts, crypto, shared expenses, and PDF statements — unified into a single
+            AI-powered analytics view. No spreadsheets, no manual entry.
           </p>
         </div>
 
@@ -362,7 +405,7 @@ export default function Landing() {
             <h2 className="text-3xl font-extrabold tracking-tight mb-3">
               Up and running in 60 seconds
             </h2>
-            <p className="text-muted">No setup, no integrations, no waiting.</p>
+            <p className="text-muted">No setup, no integrations wizard, no waiting.</p>
           </div>
 
           <div className="relative">
@@ -384,7 +427,7 @@ export default function Landing() {
 
           <div className="text-center mt-12">
             <button onClick={() => openAuth("signup")} className="btn-primary inline-flex items-center gap-2 text-base px-8 py-3">
-              Upload your first statement
+              Connect your first account
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>
@@ -444,10 +487,10 @@ export default function Landing() {
       <section className="border-t border-border bg-accent/5">
         <div className="mx-auto max-w-3xl px-6 py-16 text-center">
           <h2 className="text-3xl font-extrabold tracking-tight mb-4">
-            Start tracking your money today
+            See your complete financial picture today
           </h2>
           <p className="text-muted mb-8">
-            Free forever. No credit card. Upload your first statement in seconds.
+            Free forever. No credit card. Connect a bank, add crypto, or upload a PDF — insights in seconds.
           </p>
           <button onClick={() => openAuth("signup")} className="btn-primary inline-flex items-center gap-2 text-base px-8 py-3">
             Create a free account
@@ -467,7 +510,7 @@ export default function Landing() {
             <button onClick={() => openAuth("signin")} className="hover:text-text transition-colors">Sign in</button>
           </div>
           <p className="text-xs">
-            © {new Date().getFullYear()} SpendTrail. No bank connections required.
+            © {new Date().getFullYear()} SpendTrail. Bank tokens encrypted · No passwords stored.
           </p>
         </div>
       </footer>
