@@ -18,7 +18,8 @@ class ForecastTotal(BaseModel):
     pace: float
     projected: float
     budget: float
-    status: str          # under | pace | over | no_budget
+    status: str                              # under | pace | over | no_budget
+    seasonal_adjustment_pct: float | None = None
 
 
 class CategoryForecast(BaseModel):
@@ -29,6 +30,7 @@ class CategoryForecast(BaseModel):
     projected: float
     budget: float
     status: str
+    seasonal_adjustment_pct: float | None = None
 
 
 class ForecastResponse(BaseModel):

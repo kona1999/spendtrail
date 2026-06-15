@@ -28,6 +28,12 @@ class ActualRow(BaseModel):
     variance: float
     pct_used: float
     status: str
+    rollover_enabled: bool = False
+    rollover_amount: float = 0.0
+
+
+class RolloverSetting(BaseModel):
+    enabled: bool
 
 
 @router.get("", response_model=BudgetMap)
@@ -58,3 +64,39 @@ def budget_actuals(
         monthly_summary = transaction_repo.get_monthly_summary(conn)
     df = budget_manager.compute_budget_vs_actual(monthly_summary, months, user_id)
     return [ActualRow(**row) for row in df.to_dict(orient="records")]
+
+
+@router.get("/rollover")
+def get_rollover(user_id: str = Depends(current_user_id)) -> dict:
+    """Return rollover settings (enabled flag + current carry amount) per category."""
+    with get_conn(user_id) as conn:
+        data = budget_repo.get_rollover_data(conn, user_id)
+    return {"rollover": data}
+
+
+@router.patch("/rollover/{category}")
+def set_rollover(
+    category: str,
+    body: RolloverSetting,
+    user_id: str = Depends(current_user_id),
+) -> dict:
+    """Toggle rollover on/off for a single budget category."""
+    if category not in budget_repo.ALL_CATEGORIES:
+        raise APIError(
+            status.HTTP_400_BAD_REQUEST,
+            f"Unknown category '{category}'. Allowed: {budget_repo.ALL_CATEGORIES}",
+            code="unknown_category",
+        )
+    with get_conn(user_id) as conn:
+        budget_repo.set_rollover_enabled(conn, user_id, category, body.enabled)
+    return {"ok": True, "category": category, "enabled": body.enabled}
+
+
+@router.post("/rollover/apply")
+def apply_rollover_endpoint(
+    month: str | None = Query(None, description="Target month (YYYY-MM). Defaults to current month."),
+    user_id: str = Depends(current_user_id),
+) -> dict:
+    """Compute and persist this month's carry-forward from last month's actuals."""
+    applied = budget_manager.apply_rollover(user_id, month)
+    return {"applied": applied, "categories_updated": len(applied)}

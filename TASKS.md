@@ -15,8 +15,9 @@
 | Sprint 4 | 12    | 12   | 0         |
 | Sprint 5 | 8     | 8    | 0         |
 | Sprint 6 | 16    | 16   | 0         |
+| Sprint 7 | 13    | 13   | 0         |
 | Backlog  | 1     | 0    | 1         |
-| **Total**| **66**| **62**| **4**     |
+| **Total**| **79**| **70**| **9**     |
 
 ---
 
@@ -279,6 +280,83 @@
 
 - [x] `P016` · **[Low]** · Suspicious login email alert — notify on new device/location
   - _Migration `020_login_security.sql`: `users.last_known_ip TEXT` + `users.last_login_at TIMESTAMPTZ` (both nullable; NULL IP = no baseline → first sign-in only seeds). `user_repo`: `get_login_meta` (email + ip + last_login_at) / `update_login_meta`. `pipeline/login_alerts.py`: `should_alert(prev_ip, prev_login_at, new_ip)` (alert iff baseline exists, IP changed, AND prev login > 24h ago — avoids in-session IP churn), `notify_new_login` (best-effort email, **graceful no-op when `RESEND_API_KEY` unset** — mirrors Voyage/Sentry; posts to Resend via httpx otherwise), `process_login` (read baseline → decide → advance baseline → send). **Hook:** wired into the existing `POST /account/audit/login` (the once-per-session LOGIN ping from `AuthContext`, P011) — reuses `request.client.host`, no per-request write, wrapped so it never breaks the ping. (Chose the existing login ping over a new `PATCH /account/profile` / per-request write — same effect, far cheaper.) `RESEND_API_KEY`/`LOGIN_ALERT_FROM` documented in `docs/DEPLOY_AZURE.md`. 16 tests (`tests/test_login_alerts.py`); updated the audit-log route test to mock the new call. Migration 020 applies on next deploy. **Deferred:** a Supabase server-side Auth Hook (fires even when the SPA never loads) — the frontend ping covers the normal browser flow._
+
+---
+
+---
+
+## 🟢 SPRINT 7 — Analytics & Engagement
+> Primary goal: close the feature gap vs. Mint / YNAB / Copilot / Monarch Money.
+> Sourced from a full code-review of pipeline/, api/, database/, and web/src/tabs/.
+> Build in sub-sprint order: 7a (quick wins) → 7b (medium) → 7c (depth) → 7d (strategic).
+
+---
+
+### 🔴 SUB-SPRINT 7a — Quick Wins (all wire existing data, ship fast)
+
+- [x] `I001` · **[High]** · Emergency fund ratio — add to health score
+  - _Problem: `health_score.py` scores on savings rate, goal adherence, and spend trend only. "Do I have enough saved for an emergency?" is the #1 finance question and is entirely absent._
+  - _Build: (1) In `pipeline/health_score.py`, add a 4th component `emergency_fund` (weight suggestion: 20%, rebalance existing three to 30/25/25). (2) Pull liquid savings from `account_repo.list_accounts()` — sum balances where `account_type IN ('checking','savings')`. (3) Pull `avg_monthly_spend` from Gold `monthly_totals` (3-month rolling average of debits). (4) `ratio = liquid_savings / avg_monthly_spend`. Score: ≥6 months → 100, 3–6 → 75, 1–3 → 40, <1 → 10. (5) Expose `emergency_fund_months` in the health score API response so the frontend can show "You have X months of expenses saved." (6) Update `HealthTab.tsx` component breakdown to include the new metric. Tests: mock accounts + gold → verify score contribution._
+
+- [x] `I002` · **[High]** · Debt-to-income ratio — add to health score
+  - _Problem: Users with high EMI burdens relative to income get the same health score as debt-free users. The data is already in `debts` and `income_df`._
+  - _Build: (1) Add 5th component `debt_to_income` (weight suggestion: 15%, rebalance). (2) `total_monthly_debt = sum(debts.monthly_emi)` via `debt_repo.total_monthly_emi()`. (3) `monthly_income` from `income_df` average (last 3 months). (4) `dti = total_monthly_debt / monthly_income`. Score: <28% → 100, 28–36% → 75, 36–50% → 40, >50% → 10. Clamp to 50 if income data missing (same pattern as current savings rate fallback). (5) Expose `debt_to_income_pct` in API response. (6) `HealthTab.tsx` breakdown card. Tests: various DTI scenarios._
+
+- [x] `I003` · **[High]** · Splitwise cash flow toggle
+  - _Problem: `CashFlowTab.tsx` was deliberately patched to exclude Splitwise transactions. For users who split most expenses (rent, groceries, utilities), the Cash Flow tab understates actual spending significantly._
+  - _Build: (1) Add a `showShared: boolean` toggle (default off) to `CashFlowTab.tsx` state. (2) When off, filter `source != 'splitwise'` (current behavior). When on, include Splitwise transactions but render their Sankey bars in a distinct color (e.g. `--color-accent` with 60% opacity, dashed border) with a legend chip "Shared expenses included". (3) The Splitwise data already flows into Gold from the connector — no API change needed. (4) Persist the toggle preference to `localStorage`. Tests: verify filter logic in the hook; visual check via screenshot._
+
+- [x] `I004` · **[Medium]** · Streamlit deprecation plan + parity matrix
+  - _Problem: Both `dashboard/` (Streamlit) and `web/` (React) are live. Any new feature added to one isn't in the other. No documented parity matrix exists._
+  - _Build: (1) Create `docs/STREAMLIT_DEPRECATION.md` with: (a) parity matrix — every Streamlit tab mapped to React equivalent with status Complete / Partial / Missing; (b) freeze notice: "No new features in dashboard/ from Sprint 7 onwards — all work goes into web/"; (c) target: deprecate Streamlit at first paying user or by Sprint 8, whichever comes first. (2) Add a `DEPRECATION_NOTICE` banner to `dashboard/app.py` (shown to any user who lands on the Streamlit URL) pointing to the React app. (3) Update `CLAUDE.md` Common Tasks section to remove Streamlit chart instructions, replacing with React equivalents. No pipeline or API changes._
+
+---
+
+### 🟠 SUB-SPRINT 7b — Medium Effort
+
+- [x] `I005` · **[High]** · Savings & debt-payoff goal types
+  - _Problem: `GoalsTab.tsx` and `health_score.py` only handle `spending_limit` goals. YNAB's philosophy is saving toward targets, not just capping spend. Users can't set "Save $5,000 for vacation by December" or "Pay off credit card by March"._
+  - _Build: (1) Migration: add `goal_type CHECK IN ('spending_limit','savings_target','debt_payoff')` + `target_amount NUMERIC` + `target_date DATE` + `linked_account_id UUID FK accounts` (for savings_target) + `linked_debt_id UUID FK debts` (for debt_payoff) to `goals` table. (2) `pipeline/goals_analytics.py` (new): `savings_progress(goal, accounts)` → `{current, target, pct, projected_date}`; `debt_payoff_projection(goal, debts)` → `{months_remaining, payoff_date, monthly_required}` using current balance + EMI. (3) `api/routes/goals.py`: update POST/PATCH to accept new fields; GET response includes analytics output. (4) `GoalsTab.tsx`: new goal type selector in the create form; savings goals show a progress bar + projected completion date; debt payoff goals show a paydown curve (simple SVG line chart). (5) `health_score.py`: `goal_adherence` component must weight all three goal types, not just spending limits. Tests: projection math, API round-trips, health score with mixed goal types._
+
+- [x] `I006` · **[High]** · Email notification delivery layer
+  - _Problem: `pipeline/alerts.py` computes budget threshold alerts. `login_alerts.py` (P016) already sends email via Resend. But budget/large-transaction alerts are pull-only — users must open the app to see them. Mint and Copilot push these proactively._
+  - _Build: (1) Migration: `notifications` table — `(id, user_id, type, channel, payload JSONB, sent_at, read_at, created_at)`. Types: `budget_breach`, `large_transaction`, `low_balance`, `bill_due`. (2) `pipeline/notification_dispatcher.py`: `dispatch_email(user_id, type, payload)` — wraps Resend (reuse P016 pattern, no-op when `RESEND_API_KEY` unset). Renders HTML from templates per type. Records send in `notifications` table. (3) Wire alerts: `POST /connections/sync/all` sweep (TC03) calls `alerts.py` after each user sync → if any alert crosses threshold, dispatch. Bill-due alerts from `subscriptions` table (3 days before `next_due_date`). (4) `GET /notifications` (paginated, mark-read). Frontend: `NotificationsPanel` in HomeTab with unread count badge. Tests: dispatch mocks, dedup (same alert not re-sent within 24h), mark-read._
+
+- [x] `I007` · **[High]** · AI weekly spending digest email *(new — not in original analysis)*
+  - _Why: `llm_analyst.py` + RAG + Resend are all built. A weekly personalized insight email is a 10-line cron job — and no indie finance app does LLM-generated digests. Strong retention driver and a Pro-tier differentiator._
+  - _Build: (1) `pipeline/digest.py`: `generate_digest(user_id)` — calls `llm_analyst.build_context()` (reuse existing), asks Claude for "top 3 spending observations from the past 7 days in 2 sentences each" (constrained prompt, ~300 tokens). Returns structured `{insights: [...], generated_at}`. (2) `notification_dispatcher.dispatch_digest(user_id, insights)` — renders a clean HTML email (weekly summary header + 3 insight cards). (3) `.github/workflows/digest.yml` — Monday 08:00 UTC, POSTs to a new token-guarded `POST /admin/digest/send-all` (same `verify_sync_token` pattern as retention/sync). (4) User opt-out: `users.digest_enabled BOOLEAN DEFAULT true` (migration). `PATCH /account/settings` to toggle. Frontend: digest toggle in Settings / Privacy tab. (5) Pro-gate: skip free users unless `digest_enabled` override. Tests: mock Claude call, HTML render, cron endpoint auth._
+
+- [x] `I008` · **[Medium]** · Transaction splitting
+  - _Problem: Every transaction is atomic — one merchant, one category. A Costco receipt with groceries + electronics distorts category analytics for both. YNAB and Copilot both support splits._
+  - _Build: (1) Migration: `transaction_splits (id, transaction_id FK transactions ON DELETE CASCADE, user_id, amount, category, sub_category, note, created_at)`. RLS: `user_id = current_user_id()`. (2) `database/repos/split_repo.py`: `create_splits(conn, transaction_id, splits[])`, `list_splits(conn, transaction_id)`, `delete_splits(conn, transaction_id)`. (3) Gold aggregation: update `transaction_repo.get_all_transactions()` — UNION of (parent rows where no splits exist) + (split rows where splits exist, carrying parent date/merchant). `refresh_views()` already covers the downstream. (4) `api/routes/splits.py`: `GET /transactions/{id}/splits`, `PUT /transactions/{id}/splits` (replace-all, validates amounts sum to parent amount ± $0.01). (5) `TransactionsTab.tsx`: split icon on transaction rows, split editor modal (add/remove split lines, amounts must sum to total). Tests: Gold aggregation with splits, amount validation, cascade delete._
+
+---
+
+### 🟡 SUB-SPRINT 7c — Analytics Depth
+
+- [x] `I009` · **[Medium]** · Seasonality-aware forecasting
+  - _Problem: `forecast.py` uses a 3-month rolling average with no year-over-year awareness. December spending is historically 40% higher for most users, but the model treats it like any other month. Users with seasonal spending (holidays, tax season, summer travel) get misleading forecasts._
+  - _Build: (1) In `pipeline/forecast.py`, add a third component to the blend: `seasonal_factor = (same_month_last_year_spend / trailing_12_month_avg)`. Blend: `0.5 × pace + 0.3 × 3mo_baseline + 0.2 × seasonal`. If <12 months of history: fall back to current 2-component formula (no `seasonal` weight). (2) Per-category seasonality: compute `seasonal_factor` per category, not just total. (3) Optional: if `prophet` is available (`pip install prophet`, added to requirements optionally), use it for categories with ≥12 months of data — detected at runtime, falls back to formula model if not installed. (4) Expose `seasonal_adjustment_pct` in forecast API response (e.g. "+35% seasonal uplift detected for December"). (5) `ForecastStrip` in HomeTab: show seasonal note when `|seasonal_adjustment_pct| > 15%`. Tests: formula math with/without history, seasonal uplift detection._
+
+- [x] `I010` · **[High]** · Tax classifier pipeline module
+  - _Problem: `TaxTab.tsx` exists but has no backing pipeline module. `T021` noted "tax-deductible expense tagging" as done, but looking at the code there is no `tax_classifier.py` or tax-related fields at the Silver layer. The tab shows no real tax logic._
+  - _Build: (1) `pipeline/tax_classifier.py`: `classify_transaction(description, category, amount)` → `{tax_deductible: bool, tax_category: str | None, confidence: float}`. Uses keyword + category rules (IRS schedule codes): `medical` → Schedule A medical, `charitable` → Schedule A charitable, `home_office` (if freelance income detected), `business_travel`, `education`. Return `confidence` so borderline cases are flagged for user review. (2) Migration: `transactions.tax_deductible BOOLEAN DEFAULT false`, `transactions.tax_category VARCHAR(50)`. Run classifier on Silver ingestion (in `orchestrator.run_pipeline`). (3) `api/routes/tax.py` (new): `GET /tax/summary` — deductions by category, estimated Schedule A total, year-to-date. (4) `TaxTab.tsx`: render actual deduction summary table + "Estimated deductions" KPI card + unreviewed borderline transactions list. (5) Year-end report: extend `pipeline/exporter.py` `build_pdf_report` with a tax summary page. Tests: classifier rule coverage, Silver ingestion hook, API response._
+
+- [x] `I011` · **[Medium]** · Budget rollover — unspent amount carries forward *(new — not in original analysis)*
+  - _Why: YNAB's defining mechanic. If you budget $100 for coffee and spend $70, next month's coffee budget starts at $130. This rewards restraint and eliminates the "use it or lose it" psychology that causes overspending at month-end. The schema change is small._
+  - _Build: (1) Migration: `budgets.rollover_enabled BOOLEAN DEFAULT false`, `budgets.rollover_amount NUMERIC DEFAULT 0` (the carried balance, recomputed monthly). (2) `pipeline/budget_manager.py`: add `apply_rollover(user_id, month)` — for each category with `rollover_enabled=true`, compute `(budget - actual)` for the prior month, add to current month's `rollover_amount`. Negative rollover (overspent) reduces next month's effective budget. (3) `compute_budget_vs_actual()`: effective budget = `budget + rollover_amount` when rollover enabled. (4) Rollover sweep: add to the monthly `retention.yml` workflow (or a new `monthly-tasks.yml`). (5) `BudgetTab.tsx`: rollover toggle per category, rollover chip showing "+$X carried from last month" or "−$X overspent last month". Tests: rollover math, negative carry, multi-month accumulation._
+
+---
+
+### 🟢 SUB-SPRINT 7d — Strategic (longer horizon)
+
+- [x] `I012` · **[Low]** · ML categorization feedback loop
+  - _Problem: `categorizer.py` uses YAML keyword matching. "SQ*COFFEE SHOP 4821" falls to Misc unless manually overridden. Accuracy on ambiguous merchant names is ~70–80% vs. 95%+ for ML-backed apps (Mint, Copilot, Monarch)._
+  - _Build: (1) Migration: `user_corrections (id, user_id, transaction_id FK, original_category, corrected_category, created_at)`. Log whenever a user changes a transaction's category in TransactionsTab. (2) `pipeline/ml_categorizer.py`: `train_user_model(user_id)` — fetch all user transactions (description + manually corrected category), train TF-IDF + logistic regression (`scikit-learn`). Pickle model per user in `data/models/{user_id}/categorizer.pkl` (Azure-synced). (3) `classify_transaction(description)` — if user model exists and `correction_count ≥ 20`, use ML model; else fall back to YAML rules. Confidence threshold: if ML < 0.6, fall back to rules. (4) First-cut alternative (lower effort): nearest-neighbor on existing pgvector embeddings — `embedding_repo.search_similar()` → top-5 already-categorized transactions → majority-vote category. No new ML library needed, just a new `categorizer_repo` query. (5) Retrain trigger: after each user correction batch (>5 new corrections since last train). Tests: rule fallback, correction logging, model selection logic._
+
+- [x] `I013` · **[Low]** · International bank connector — India AA / Salt Edge
+  - _Problem: Plaid covers US/CA/UK only. HDFC, ICICI, SBI users are stuck on PDF upload indefinitely. India is a large market and SpendTrail already has parsers for all three banks._
+  - _Build: (1) **Salt Edge** (EU/UK/global): `pipeline/connectors/salt_edge.py` (`@register` `salt_edge`). OAuth2 flow — `POST /salt_edge/link` (create customer + connection, return consent URL), `POST /salt_edge/callback` (connection activated webhook). `sync()` calls Salt Edge `/transactions` API → `CanonicalTransaction`. Multi-currency: store raw `currency_code` + `amount_original` on transactions (migration). (2) **India Account Aggregator** (Fi / Perfios / Finvu): `pipeline/connectors/india_aa.py` (`@register` `india_aa`). AA consent flow (Consent Artifact → FIP fetch). Covers HDFC, ICICI, SBI, Axis, Kotak natively. Maps AA `fiSchema` transaction format → `CanonicalTransaction`. (3) Both connectors follow BaseConnector ABC — framework, sync_service, and ConnectionsTab UI work unchanged. (4) `ConnectionsTab.tsx`: bank search/filter by region (US, UK/EU, India). (5) Multi-currency Gold layer: normalize all amounts to user's base currency using daily FX rates (`exchangerate.host` free API, cached daily). Tests: connector contract (CanonicalTransaction shape), FX normalization, AA consent flow mock._
 
 ---
 

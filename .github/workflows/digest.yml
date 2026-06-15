@@ -1,0 +1,47 @@
+name: weekly-digest
+
+# I007 — Weekly AI spending digest (Sprint 7).
+#
+# Every Monday at 08:00 UTC, POST to /api/admin/digest/send-all which:
+#   1. Enumerates all Pro users with digest_enabled = true
+#   2. Calls Claude (Haiku) to generate 3 personalised spending observations
+#   3. Sends an HTML email via Resend
+#
+# This job holds NO database or AI secrets — it POSTs to a token-guarded
+# endpoint on the deployed app where those secrets already live.
+#
+# Required GitHub Secrets (Settings → Secrets → Actions):
+#   APP_BASE_URL           Public base URL, e.g. https://spendtrail-app.azurewebsites.net
+#   CONNECTOR_SYNC_TOKEN   Same shared secret used by connector-sync and retention.
+
+on:
+  schedule:
+    # 08:00 UTC every Monday — start of the work week.
+    - cron: "0 8 * * 1"
+  workflow_dispatch: {}      # allow manual "Run workflow" for ad-hoc sends
+
+concurrency:
+  group: weekly-digest
+  cancel-in-progress: false
+
+jobs:
+  send-digests:
+    name: Send weekly AI digests
+    runs-on: ubuntu-latest
+    steps:
+      - name: POST /api/admin/digest/send-all
+        env:
+          APP_BASE_URL: ${{ secrets.APP_BASE_URL }}
+          CONNECTOR_SYNC_TOKEN: ${{ secrets.CONNECTOR_SYNC_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${APP_BASE_URL:-}" ] || [ -z "${CONNECTOR_SYNC_TOKEN:-}" ]; then
+            echo "::error::APP_BASE_URL and CONNECTOR_SYNC_TOKEN secrets must be set."
+            exit 1
+          fi
+          url="${APP_BASE_URL%/}/api/admin/digest/send-all"
+          echo "Triggering weekly digest sweep at ${url}"
+          body="$(curl --fail-with-body -sS -X POST "$url" \
+                    -H "X-Connector-Sync-Token: ${CONNECTOR_SYNC_TOKEN}" \
+                    -H "Content-Type: application/json")"
+          echo "Digest result: ${body}"

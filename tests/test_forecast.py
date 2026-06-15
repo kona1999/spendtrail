@@ -73,6 +73,80 @@ def test_blend_weights_60_40():
     assert fc_lib._blend(pace=100, baseline=200) == pytest.approx(140.0)
 
 
+def test_blend_seasonal_weights_50_30_20():
+    # 0.5 * 100 + 0.3 * 200 + 0.2 * 300 = 50 + 60 + 60 = 170
+    result = fc_lib._blend(pace=100, baseline=200, seasonal=300, use_seasonal=True)
+    assert result == pytest.approx(170.0)
+
+
+def test_blend_seasonal_skipped_when_seasonal_zero():
+    # use_seasonal=True but seasonal==0 → falls back to 2-component
+    result = fc_lib._blend(pace=100, baseline=200, seasonal=0, use_seasonal=True)
+    assert result == pytest.approx(140.0)  # 0.6 * 100 + 0.4 * 200
+
+
+def test_has_seasonal_data_false_with_few_months():
+    history = _ms([
+        ("2025-01", "Food", 400),
+        ("2025-02", "Food", 500),
+        ("2025-03", "Food", 600),
+    ])
+    assert fc_lib._has_seasonal_data(history, "2026-02") is False
+
+
+def test_has_seasonal_data_true_with_full_year():
+    # Build 12 consecutive months prior to 2026-02 (2025-02 through 2026-01)
+    rows = [(f"2025-{m:02d}", "Food", 500) for m in range(2, 13)]
+    rows += [("2026-01", "Food", 500)]
+    history = _ms(rows)
+    assert fc_lib._has_seasonal_data(history, "2026-02") is True
+
+
+def test_seasonal_adjustment_pct_above_average():
+    # Same month last year = 1200, trailing avg = 1000 → +20%
+    assert fc_lib._seasonal_adjustment_pct(1200, 1000) == pytest.approx(20.0)
+
+
+def test_seasonal_adjustment_pct_below_average():
+    # 800 / 1000 - 1 = -20%
+    assert fc_lib._seasonal_adjustment_pct(800, 1000) == pytest.approx(-20.0)
+
+
+def test_seasonal_adjustment_pct_none_when_no_avg():
+    assert fc_lib._seasonal_adjustment_pct(500, 0) is None
+
+
+def _build_full_year_summary(target_ym: str, base_spend: float = 500.0,
+                              same_month_multiplier: float = 1.5) -> pd.DataFrame:
+    """12 months before target_ym, with the same calendar month having elevated spend."""
+    prior_12 = fc_lib._prior_months(target_ym, 12)
+    rows = []
+    for ym in prior_12:
+        spend = base_spend * same_month_multiplier if ym == prior_12[0] else base_spend
+        rows.append((ym, "Food", spend))
+    return _ms(rows)
+
+
+def test_forecast_uses_seasonal_blend_with_full_year():
+    """When ≥ 12 months of history exist, seasonal component is used."""
+    history = _build_full_year_summary("2026-02", base_spend=500.0, same_month_multiplier=1.6)
+    # same_month_last_year (Feb 2025) = 800, trailing_12_avg = (800 + 500*11) / 12 = 525
+    result = fc_lib.forecast_month_end(history, year_month="2026-02")
+    assert result["weighting"].get("seasonal") == fc_lib._SEASONAL_WEIGHT
+    cat = next(c for c in result["categories"] if c["category"] == "Food")
+    assert cat["seasonal_adjustment_pct"] is not None
+
+
+def test_forecast_seasonal_pct_none_without_history():
+    history = _ms([
+        ("2025-01", "Food", 400),
+        ("2026-02", "Food", 500),
+    ])
+    result = fc_lib.forecast_month_end(history, year_month="2026-02")
+    assert result["total"]["seasonal_adjustment_pct"] is None
+    assert result["weighting"] == {"pace": fc_lib._PACE_WEIGHT, "baseline": fc_lib._BASELINE_WEIGHT}
+
+
 # ──────────────────────────────────────────────────────────────────────────
 #  forecast_month_end — closed-month case (pace_factor == 1.0)
 # ──────────────────────────────────────────────────────────────────────────
@@ -165,10 +239,12 @@ def test_forecast_endpoint_returns_shape(mock_fc, client):
         "total": {
             "mtd": 1500.0, "baseline": 2000.0, "pace": 3100.0,
             "projected": 2660.0, "budget": 2500.0, "status": "pace",
+            "seasonal_adjustment_pct": None,
         },
         "categories": [{
             "category": "Food", "mtd": 500.0, "baseline": 600.0,
             "pace": 1033.33, "projected": 860.0, "budget": 700.0, "status": "pace",
+            "seasonal_adjustment_pct": None,
         }],
     }
     r = client.get("/forecast?month=2026-05")

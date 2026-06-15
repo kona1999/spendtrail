@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 
 from api.deps.auth import current_user_id
 from database.connection import get_conn
-from database.repos import goal_repo, transaction_repo
+from database.repos import account_repo, debt_repo, goal_repo, transaction_repo
 from pipeline import analytics, health_score, net_worth
 from pipeline.manual_transactions import get_manual_income
 
@@ -59,6 +59,8 @@ class HealthScoreResponse(BaseModel):
     grade: str
     components: dict[str, HealthComponent]
     insights: list[str]
+    emergency_fund_months: float = 0.0
+    debt_to_income_pct: float = 0.0
 
 
 @router.get("/health_score", response_model=HealthScoreResponse)
@@ -72,6 +74,8 @@ def health_score_endpoint(
         monthly_totals = transaction_repo.get_monthly_totals(conn)
         all_transactions = transaction_repo.get_all_transactions(conn)
         goals = goal_repo.list_goals(conn)
+        accounts = account_repo.list_accounts(conn, user_id)
+        debts = debt_repo.list_debts(conn, user_id)
 
     # Income df: manual entries ∪ bank-detected credits (category_type == "income").
     manual_income = get_manual_income(user_id)
@@ -108,6 +112,8 @@ def health_score_endpoint(
         all_transactions=all_transactions,
         income_df=income_df,
         n_months=n_months,
+        accounts=accounts,
+        debts=debts,
     )
     return HealthScoreResponse(**result)
 

@@ -169,6 +169,29 @@ class DeleteAccountResponse(BaseModel):
     message: str
 
 
+class AccountSettings(BaseModel):
+    digest_enabled: bool
+
+
+@router.get("/settings", response_model=AccountSettings)
+def get_settings(user_id: str = Depends(current_user_id)) -> AccountSettings:
+    """Return the user's notification/preference settings."""
+    with get_conn(user_id) as conn:
+        digest_enabled = user_repo.get_digest_enabled(conn, user_id)
+    return AccountSettings(digest_enabled=digest_enabled)
+
+
+@router.patch("/settings", response_model=AccountSettings)
+def update_settings(
+    body: AccountSettings,
+    user_id: str = Depends(current_user_id),
+) -> AccountSettings:
+    """Update the user's notification/preference settings."""
+    with get_conn(user_id) as conn:
+        user_repo.set_digest_enabled(conn, user_id, body.digest_enabled)
+    return AccountSettings(digest_enabled=body.digest_enabled)
+
+
 @router.delete("", response_model=DeleteAccountResponse)
 def delete_my_account(
     req: DeleteAccountRequest,

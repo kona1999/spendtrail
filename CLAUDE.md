@@ -29,7 +29,11 @@
 ### 📍 Current Status
 *(Claude Code updates this block automatically after each completed task)*
 
-**Current sprint:** ✅ Sprint 6 — Privacy First COMPLETE (16/16, P001–P016). Tier 1 (P001–P004) shipped the Plaid bank-connector privacy foundation; Tier 4 (P013–P016) closed the hardening gaps. Only the Backlog (T040) remains across the whole board.
+**Current sprint:** 🚀 Sprint 7 COMPLETE — Analytics & Engagement (13/13, I001–I013). Sprint 6 Privacy First COMPLETE (16/16).
+**Last completed:** ✅ **I013 International bank connectors** — migration `028_multi_currency.sql` (`transactions.currency_code TEXT DEFAULT 'USD'`, `transactions.amount_original NUMERIC`); `pipeline/fx_rates.py` (open.er-api.com daily cache, `convert(amount, from, to)` with 1:1 fallback); `pipeline/connectors/salt_edge.py` `SaltEdgeConnector` (@register, `customer_id` + `connection_id` creds, v6 API transactions cursor-based sync, FX normalisation); `pipeline/connectors/india_aa.py` `IndiaAAConnector` (@register, consent handle creds, fiSchema→CanonicalTransaction, INR→base FX); `api/routes/salt_edge.py` (`POST /salt_edge/link` → consent URL, `POST /salt_edge/callback`); `api/routes/india_aa.py` (`POST /india_aa/consent`, `POST /india_aa/callback`); `KNOWN_PROVIDERS` updated to include `salt_edge` + `india_aa`; `sync_service._canon_to_dict` passes `currency_code` + `amount_original`; `ConnectionsTab.tsx` region filter chips (All / US/CA / UK/EU / India / Global) + Salt Edge + India AA in `PROVIDER_META` with description; `tsc` clean; 29 tests.
+**Prev completed:** ✅ **I012 ML categorization** — TF-IDF+LR, `correction_repo`, `CategoryCell` inline edit in TransactionsTab; 21 tests.
+**Up next:** Sprint 7 complete. Backlog: T040 (Submit to Product Hunt/AppSumo).
+**Prev:** ✅ **I007 AI weekly spending digest email** — migration `024_digest_opt_out.sql`; `pipeline/digest.py`; `POST /admin/digest/send-all`; `DigestToggle` in `PrivacyDataTab.tsx`; 16 tests.
 **Last completed:** ✅ Sprint 5 COMPLETE — TC01–TC08 (connectors framework, Splitwise, crypto wallet/exchange, React Connections UI). Deployed 2026-06-06 image `88af01d`.
 **Last completed:** ✅ **P005 Azure Key Vault** — `core/key_vault.py` added (`get_secret()` with `DefaultAzureCredential` + `lru_cache` + env fallback); `pipeline/crypto.py` fetches `SPENDTRAIL-ENCRYPTION-KEY` from KV; `database/repos/user_repo.py` fetches `APP-ENCRYPTION-KEY` from KV; `azure-keyvault-secrets>=4.7` + `azure-identity>=1.15` added to requirements; Azure Key Vault `spendtrail-kv` provisioned (East US); Managed Identity enabled on App Service + granted `Key Vault Secrets User`; plaintext `SPENDTRAIL_ENCRYPTION_KEY` and `APP_ENCRYPTION_KEY` removed from App Settings; 7 new tests, 584 passing.
 **Last completed:** ✅ **P006 Log PII scrubbing** — `PIIScrubber` structlog processor in `core/logging.py`; redacts `amount`/`balance`/`description`/`merchant`/`account_number` fields, truncates `sql`/`query` to 80 chars, strips card-number patterns from strings; 11 new tests, 595 passing.
@@ -222,10 +226,14 @@ AZURE_CONTAINER_NAME=...
 
 ## Common Tasks for Claude Code
 
-- **Add a new chart** → `dashboard/app.py`, add a new `fig_*` inside the appropriate `with tab_*:` block. Use `_t` for colors, `_sym` for currency, `_fmt()` for amounts.
+> ⚠️ **Streamlit (`dashboard/`) is frozen as of Sprint 7.** All new UI work goes into `web/src/` (React). See `docs/STREAMLIT_DEPRECATION.md`.
+
+- **Add a new chart** → `web/src/tabs/<TabName>.tsx`, use Plotly via `<Plot>` component. Colors from `CHART_COLORS[theme]`, currency from `getCurrencySymbol()`, amounts via `fmtMoney()`.
+- **Add a new API endpoint** → `api/routes/<domain>.py`, register router in `api/main.py`. Auth via `Depends(current_user_id)`.
 - **Add a new bank parser** → `pipeline/parsers/`, register in `pipeline/detector.py`
 - **Change category mappings** → `config/categories.yaml` + `pipeline/analytics.py` `BUCKET_MAP`
 - **Change budget defaults** → `config/budgets.yaml`
-- **Add a new Gold table** → `pipeline/transformer.py` → `aggregate_all_silver()`
+- **Add a new Gold table** → `pipeline/transformer.py` → `aggregate_all_silver()`, register getter in `database/repos/transaction_repo.py`, expose via `api/routes/gold.py` `_VIEWS` dict
 - **Add a new pipeline feature** → `pipeline/` module, import in `orchestrator.py`
 - **Modify masking rules** → `config/masking.yaml` + `pipeline/masker.py`
+- **Add a new health score component** → `pipeline/health_score.py`, add param + weight, update `api/routes/analytics.py` response model, add bar to `web/src/tabs/HealthTab.tsx`

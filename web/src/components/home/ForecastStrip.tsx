@@ -51,6 +51,13 @@ export default function ForecastStrip() {
           </span>
         )}
       </div>
+      {f.total.seasonal_adjustment_pct != null &&
+        Math.abs(f.total.seasonal_adjustment_pct) > 15 && (
+          <div className="text-xs text-muted" title="Based on same month last year vs your 12-month average">
+            {f.total.seasonal_adjustment_pct > 0 ? "↑" : "↓"}
+            {Math.abs(f.total.seasonal_adjustment_pct).toFixed(0)}% seasonal
+          </div>
+        )}
       <div className="ml-auto flex items-center gap-2 text-xs text-muted">
         <span>
           Day {f.day_of_month}/{f.days_in_month}

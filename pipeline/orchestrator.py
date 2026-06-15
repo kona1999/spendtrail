@@ -23,6 +23,7 @@ from core.retry import retry_db
 from core.sentry import init_sentry
 from pipeline.detector import detect_bank, get_parser
 from pipeline.rag_indexer import index_new_for_user
+from pipeline.tax_classifier import classify_dataframe
 from pipeline.transformer import bronze_to_silver, silver_to_gold
 from storage.azure_client import AzureStorageClient
 from database.connection import get_conn, get_pipeline_conn
@@ -141,6 +142,13 @@ def run_pipeline(
     # We only need all_transactions (the enriched DataFrame with category columns).
     gold_result  = silver_to_gold(silver_df)
     enriched_df  = gold_result.get("all_transactions", silver_df)
+
+    # Pre-tag high-confidence tax-deductible transactions (I010).
+    # Best-effort: any error skips tagging without blocking ingestion.
+    try:
+        enriched_df = classify_dataframe(enriched_df)
+    except Exception as e:
+        logger.warning("tax_classify_failed", error=str(e))
 
     azure_silver_blob = ""
     if use_azure and az:

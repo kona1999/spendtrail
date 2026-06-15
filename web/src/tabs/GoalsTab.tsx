@@ -3,9 +3,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import KpiCard from "../components/KpiCard";
 import Plot from "../components/Plot";
 import {
+  createDebtPayoffGoal,
   createSavingsGoal,
   createSpendingGoal,
   deleteGoal,
+  fetchDebts,
   fetchGoals,
   fetchGoalsMeta,
   GoalProgress,
@@ -228,6 +230,95 @@ function SavingsForm({ meta, onClose }: { meta: GoalsMeta; onClose: () => void }
   );
 }
 
+function DebtPayoffForm({ onClose }: { onClose: () => void }) {
+  const qc = useQueryClient();
+  const debts = useQuery({ queryKey: ["debts"], queryFn: fetchDebts });
+  const [debtId, setDebtId] = useState("");
+  const m = useMutation({
+    mutationFn: () => createDebtPayoffGoal({ linked_debt_id: debtId }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["goals"] }); onClose(); },
+  });
+  const debtList = debts.data?.debts ?? [];
+  if (!debtId && debtList.length > 0) setDebtId(debtList[0].id);
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); m.mutate(); }} className="space-y-3 mt-3">
+      <label className="block max-w-sm">
+        <div className="text-xs text-muted mb-1">Select a debt to track</div>
+        <select value={debtId} onChange={(e) => setDebtId(e.target.value)} className="w-full">
+          {debtList.map((d) => (
+            <option key={d.id} value={d.id}>
+              {d.name} — {fmtMoney(d.current_balance, getCurrencySymbol())} remaining
+            </option>
+          ))}
+        </select>
+      </label>
+      {debtList.length === 0 && (
+        <p className="text-xs text-muted">Add a debt in the Home tab first.</p>
+      )}
+      <div className="flex gap-2">
+        <button type="submit" disabled={m.isPending || !debtId} className="btn-primary">
+          {m.isPending ? "Creating…" : "Track Payoff →"}
+        </button>
+        <button type="button" onClick={onClose} className="btn-ghost">Cancel</button>
+      </div>
+      {m.error && <div className="text-danger text-sm">{(m.error as Error).message}</div>}
+    </form>
+  );
+}
+
+function DebtPayoffCard({
+  g, sym, onDelete, isDeleting, chartText,
+}: {
+  g: GoalProgress; sym: string; onDelete: () => void; isDeleting: boolean; chartText: string;
+}) {
+  const pct = Math.min(100, Math.max(0, g.pct_used));
+  const color = g.status === "Goal Met" ? "#2ecc71" : g.pct_used >= 80 ? "#f39c12" : "#7c6aff";
+  const schedule = g.projected_schedule ?? [];
+  return (
+    <div className="card-subtle rounded-xl p-4 mb-3" style={{ borderLeft: `3px solid ${color}` }}>
+      <div className="flex justify-between items-center mb-1">
+        <span className="font-bold text-sm">{g.name ?? g.category}</span>
+        <span className="text-xs font-semibold" style={{ color }}>● {g.status}</span>
+      </div>
+      <div className="w-full h-2 rounded-full bg-border overflow-hidden mb-2">
+        <div className="h-full rounded-full" style={{ width: `${pct}%`, background: color }} />
+      </div>
+      <div className="flex justify-between text-xs text-muted mb-1">
+        <span>Paid off: {fmtMoney(g.actual, sym)}</span>
+        <span>Remaining: {fmtMoney(g.remaining, sym)}</span>
+      </div>
+      {g.payoff_date && (
+        <div className="text-xs text-muted mb-2">
+          📅 Projected payoff: <span className="font-semibold text-text">{g.payoff_date}</span>
+          {g.months_remaining != null && ` (${g.months_remaining} month${g.months_remaining !== 1 ? "s" : ""})`}
+        </div>
+      )}
+      {schedule.length > 1 && (
+        <Plot
+          data={[{
+            type: "scatter", mode: "lines", fill: "tozeroy",
+            x: schedule.map((s) => s.month),
+            y: schedule.map((s) => s.balance),
+            line: { color, width: 2 },
+            fillcolor: color.replace(")", ",0.12)").replace("rgb", "rgba"),
+          } as any]}
+          layout={{
+            paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)",
+            font: { color: chartText, size: 11 },
+            height: 120, margin: { t: 4, b: 24, l: 50, r: 8 },
+            xaxis: { tickangle: -30 }, yaxis: { title: sym },
+          } as any}
+          useResizeHandler style={{ width: "100%", height: 120 }}
+          config={{ displayModeBar: false }}
+        />
+      )}
+      <button onClick={onDelete} disabled={isDeleting} className="btn-ghost text-xs text-danger mt-1">
+        {isDeleting ? "Deleting…" : "🗑 Delete"}
+      </button>
+    </div>
+  );
+}
+
 export default function GoalsTab() {
   const sym = getCurrencySymbol();
   const chartText = CHART_COLORS[useTheme()].text;
@@ -245,9 +336,10 @@ export default function GoalsTab() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["goals"] }),
   });
 
-  const [active, setActive] = useState<"spending" | "savings">("spending");
+  const [active, setActive] = useState<"spending" | "savings" | "debt">("spending");
   const [showSpendForm, setShowSpendForm] = useState(false);
   const [showSavingsForm, setShowSavingsForm] = useState(false);
+  const [showDebtForm, setShowDebtForm] = useState(false);
 
   if (goals.error || meta.error) {
     return (
@@ -261,7 +353,7 @@ export default function GoalsTab() {
     return <div className="panel text-muted">Loading…</div>;
   }
 
-  const { spending_limits, savings_targets, summary } = goals.data;
+  const { spending_limits, savings_targets, debt_payoffs, summary } = goals.data;
 
   return (
     <div className="space-y-4">
@@ -273,7 +365,7 @@ export default function GoalsTab() {
         </p>
       </section>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
         <KpiCard label="Spending Goals" value={String(summary.total)} />
         <KpiCard
           label="✅ On Track"
@@ -289,10 +381,14 @@ export default function GoalsTab() {
           label="💰 Savings Targets"
           value={String(summary.savings_targets)}
         />
+        <KpiCard
+          label="💳 Debt Payoffs"
+          value={String(summary.debt_payoffs ?? 0)}
+        />
       </div>
 
       <div className="border-b border-border flex gap-2">
-        {(["spending", "savings"] as const).map((k) => (
+        {(["spending", "savings", "debt"] as const).map((k) => (
           <button
             key={k}
             onClick={() => setActive(k)}
@@ -302,7 +398,7 @@ export default function GoalsTab() {
                 : "border-transparent text-muted hover:text-text"
             }`}
           >
-            {k === "spending" ? "💸 Spending Limits" : "💰 Savings Targets"}
+            {k === "spending" ? "💸 Spending Limits" : k === "savings" ? "💰 Savings Targets" : "💳 Debt Payoff"}
           </button>
         ))}
       </div>
@@ -435,6 +531,48 @@ export default function GoalsTab() {
                   sym={sym}
                   onDelete={() => {
                     if (confirm(`Delete "${g.name}"?`)) {
+                      del.mutate(g.id);
+                    }
+                  }}
+                  isDeleting={del.isPending && del.variables === g.id}
+                />
+              ))}
+            </div>
+          )}
+        </>
+      )}
+
+      {active === "debt" && (
+        <>
+          <section className="panel">
+            <button
+              className="w-full text-left flex items-center justify-between"
+              onClick={() => setShowDebtForm((v) => !v)}
+            >
+              <span className="font-medium">➕ Track a Debt Payoff</span>
+              <span className="text-muted text-sm">
+                {showDebtForm ? "▾" : "▸"}
+              </span>
+            </button>
+            {showDebtForm && (
+              <DebtPayoffForm onClose={() => setShowDebtForm(false)} />
+            )}
+          </section>
+
+          {debt_payoffs.length === 0 ? (
+            <div className="panel text-muted text-center py-10">
+              No debt payoff goals yet — click above to track a debt's paydown schedule.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {debt_payoffs.map((g) => (
+                <DebtPayoffCard
+                  key={g.id}
+                  g={g}
+                  sym={sym}
+                  chartText={chartText}
+                  onDelete={() => {
+                    if (confirm(`Delete the "${g.name ?? g.category}" payoff goal?`)) {
                       del.mutate(g.id);
                     }
                   }}

@@ -6,9 +6,11 @@ import { CHART_COLORS } from "../lib/palette";
 import { useTheme } from "../lib/useTheme";
 
 const COMPONENT_META: { key: string; label: string; weight: string }[] = [
-  { key: "savings_rate", label: "💰 Savings Rate", weight: "40%" },
-  { key: "goal_adherence", label: "🎯 Goal Adherence", weight: "30%" },
-  { key: "spend_trend", label: "📈 Spend Trend", weight: "30%" },
+  { key: "savings_rate",   label: "💰 Savings Rate",    weight: "25%" },
+  { key: "goal_adherence", label: "🎯 Goal Adherence",  weight: "20%" },
+  { key: "spend_trend",    label: "📈 Spend Trend",     weight: "20%" },
+  { key: "emergency_fund", label: "🛡️ Emergency Fund",  weight: "20%" },
+  { key: "debt_to_income", label: "💳 Debt-to-Income",  weight: "15%" },
 ];
 
 function scoreColor(score: number): string {
@@ -72,7 +74,7 @@ export default function HealthTab() {
     return <div className="panel text-muted">Loading…</div>;
   }
 
-  const { score, grade, components, insights } = q.data;
+  const { score, grade, components, insights, emergency_fund_months, debt_to_income_pct } = q.data;
   const color = scoreColor(score);
 
   return (
@@ -81,8 +83,8 @@ export default function HealthTab() {
         <div>
           <h3 className="font-semibold">🏥 Financial Health Score</h3>
           <p className="text-xs text-muted mt-1">
-            Weighted across savings rate (40%), goal adherence (30%), and spend
-            trend (30%) — computed from your last {nMonths} months.
+            Weighted across savings rate (25%), goal adherence (20%), spend trend (20%),
+            emergency fund (20%), and debt-to-income (15%) — computed from your last {nMonths} months.
           </p>
         </div>
         <label className="text-xs text-muted flex items-center gap-2">
@@ -165,6 +167,31 @@ export default function HealthTab() {
               />
             );
           })}
+          {emergency_fund_months > 0 && (
+            <p className="text-xs text-muted mt-1">
+              🛡️ Emergency fund covers{" "}
+              <span className="font-semibold">
+                {emergency_fund_months.toFixed(1)} month{emergency_fund_months !== 1 ? "s" : ""}
+              </span>{" "}
+              of expenses
+              {emergency_fund_months >= 6
+                ? " — excellent buffer."
+                : emergency_fund_months >= 3
+                ? " — target is 3–6 months."
+                : " — aim for at least 3 months."}
+            </p>
+          )}
+          {debt_to_income_pct > 0 && (
+            <p className="text-xs text-muted mt-1">
+              💳 Debt payments are{" "}
+              <span className="font-semibold">{debt_to_income_pct.toFixed(1)}%</span> of income
+              {debt_to_income_pct < 28
+                ? " — healthy range."
+                : debt_to_income_pct < 36
+                ? " — approaching the 36% caution threshold."
+                : " — above the 36% recommended limit."}
+            </p>
+          )}
         </section>
       </div>
 

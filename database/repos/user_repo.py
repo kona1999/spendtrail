@@ -357,6 +357,32 @@ def update_login_meta(conn, user_id: str, ip: str | None) -> None:
     )
 
 
+def get_email(conn, user_id: str) -> str | None:
+    """Return the user's email address, or None if not found."""
+    row = conn.execute(
+        text("SELECT email FROM users WHERE id = :uid"),
+        {"uid": user_id},
+    ).fetchone()
+    return row.email if row else None
+
+
+def get_digest_enabled(conn, user_id: str) -> bool:
+    """Return True if the user has weekly digest emails enabled (default True)."""
+    row = conn.execute(
+        text("SELECT digest_enabled FROM users WHERE id = :uid"),
+        {"uid": user_id},
+    ).fetchone()
+    return bool(row.digest_enabled) if row else True
+
+
+def set_digest_enabled(conn, user_id: str, enabled: bool) -> None:
+    """Update the user's digest_enabled preference."""
+    conn.execute(
+        text("UPDATE users SET digest_enabled = :val WHERE id = :uid"),
+        {"val": enabled, "uid": user_id},
+    )
+
+
 def get_auth_info(conn, user_id: str) -> dict | None:
     """
     Return {email, supabase_id} for a user, or None if not found.

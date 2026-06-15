@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Plot from "../components/Plot";
 import KpiCard from "../components/KpiCard";
 import { useBudgets, useBudgetActuals, useSaveBudgets } from "../hooks/useBudget";
 import { fmtMoney, getCurrencySymbol } from "../lib/format";
-import { BudgetActualRow } from "../lib/api";
+import { BudgetActualRow, fetchRollover, setRollover } from "../lib/api";
 import { makeBaseLayout } from "../lib/palette";
 import { useTheme } from "../lib/useTheme";
 
@@ -23,10 +24,25 @@ function CategoryBar({ row, sym }: { row: BudgetActualRow; sym: string }) {
     row.variance < 0
       ? `${fmtMoney(Math.abs(row.variance), sym)} over`
       : `${fmtMoney(row.variance, sym)} left`;
+
+  const rolloverAmt = row.rollover_amount ?? 0;
+  const hasRollover = row.rollover_enabled && rolloverAmt !== 0;
+
   return (
     <div className="space-y-1">
       <div className="flex justify-between text-sm">
-        <span className="font-medium">{row.category}</span>
+        <span className="font-medium flex items-center gap-1.5">
+          {row.category}
+          {hasRollover && (
+            <span
+              className="text-xs px-1.5 py-0.5 rounded-full border border-border"
+              style={{ color: rolloverAmt > 0 ? "#2ecc71" : "#e74c3c" }}
+              title={`Rolled over from last month`}
+            >
+              {rolloverAmt > 0 ? "+" : ""}{fmtMoney(rolloverAmt, sym)} rollover
+            </span>
+          )}
+        </span>
         <span className="text-muted">
           {fmtMoney(row.actual, sym)} / {fmtMoney(row.budget, sym)}
         </span>
@@ -55,9 +71,20 @@ export default function BudgetTab({
   const baseLayout = { ...makeBaseLayout(useTheme()), margin: { t: 20, b: 60, l: 50, r: 20 } };
   const effectiveMonths = months.length ? months : availableMonths;
 
+  const qc = useQueryClient();
   const budgets = useBudgets();
   const actuals = useBudgetActuals(effectiveMonths);
   const saveBudgets = useSaveBudgets();
+
+  const rolloverQ = useQuery({ queryKey: ["budget-rollover"], queryFn: fetchRollover });
+  const rolloverToggle = useMutation({
+    mutationFn: ({ cat, enabled }: { cat: string; enabled: boolean }) =>
+      setRollover(cat, enabled),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["budget-rollover"] });
+      qc.invalidateQueries({ queryKey: ["budget-actuals"] });
+    },
+  });
 
   const [editOpen, setEditOpen] = useState(false);
   const [tableOpen, setTableOpen] = useState(false);
@@ -151,6 +178,38 @@ export default function BudgetTab({
                 </span>
               )}
             </div>
+
+            {/* Rollover toggles */}
+            {rolloverQ.data && (
+              <div className="border-t border-border pt-3 space-y-2">
+                <p className="text-xs font-medium text-muted">
+                  Rollover — unspent balance carries to next month
+                </p>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+                  {Object.keys(draft).map((cat) => {
+                    const rd = rolloverQ.data[cat];
+                    const enabled = rd?.rollover_enabled ?? false;
+                    return (
+                      <label
+                        key={cat}
+                        className="flex items-center gap-2 text-xs cursor-pointer select-none"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={enabled}
+                          onChange={(e) =>
+                            rolloverToggle.mutate({ cat, enabled: e.target.checked })
+                          }
+                          disabled={rolloverToggle.isPending}
+                          className="w-3.5 h-3.5"
+                        />
+                        {cat}
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>

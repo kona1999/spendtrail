@@ -705,6 +705,20 @@ else:
 st.markdown("---")
 
 # ------------------------------------------------------------------ #
+#  DEPRECATION NOTICE — Streamlit UI is frozen (Sprint 7, 2026-06-12) #
+#  All new features go into the React app. This UI will be removed    #
+#  in Sprint 8. Switch at: https://spendtrail.azurewebsites.net       #
+# ------------------------------------------------------------------ #
+st.warning(
+    "⚠️ **This Streamlit interface is deprecated.** "
+    "The full SpendTrail experience — including bank connections, AI analyst, "
+    "and all new Sprint 7 features — is available at the "
+    "[React app](https://spendtrail.azurewebsites.net). "
+    "This page will be removed in Sprint 8.",
+    icon="🚧",
+)
+
+# ------------------------------------------------------------------ #
 #  TABS                                                                #
 # ------------------------------------------------------------------ #
 tab_overview, tab_income, tab_budget, tab_503020, tab_cashflow, tab_subs, tab_transactions, tab_health, tab_goals, tab_actions = st.tabs([

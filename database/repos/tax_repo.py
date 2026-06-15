@@ -92,6 +92,45 @@ def list_tax_transactions(conn, user_id: str, year: int | None = None) -> list[d
     ]
 
 
+def list_untagged_transactions(conn, user_id: str, year: int | None = None,
+                               limit: int = 500) -> list[dict]:
+    """
+    Return untagged transactions (tax_deductible = FALSE) for the classifier
+    to score as potential suggestions. Ordered by date DESC.
+    """
+    where = (
+        "WHERE tax_deductible = FALSE "
+        "AND transaction_type = 'debit' "
+        "AND user_id = NULLIF(current_setting('app.user_id', true), '')::uuid"
+    )
+    params: dict = {"limit": limit}
+    if year:
+        where += " AND year = :year"
+        params["year"] = year
+
+    rows = conn.execute(
+        text(
+            f"SELECT id, date, description, amount, category, tax_category "
+            f"FROM transactions {where} "
+            f"ORDER BY date DESC LIMIT :limit"
+        ),
+        params,
+    ).fetchall()
+
+    return [
+        {
+            "id":           str(r.id),
+            "date":         str(r.date),
+            "description":  r.description,
+            "amount":       float(r.amount),
+            "category":     r.category,
+            "tax_deductible": False,
+            "tax_category": r.tax_category,
+        }
+        for r in rows
+    ]
+
+
 def get_tax_report(conn, user_id: str, year: int) -> dict:
     """
     Year-end summary: total deductible amount + breakdown by tax_category.

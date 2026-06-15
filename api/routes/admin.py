@@ -16,7 +16,9 @@ from api.deps.admin_token import verify_admin_token
 from api.deps.sync_token import verify_sync_token
 from api.errors import APIError
 from core.logging import get_logger
-from database.connection import get_pipeline_conn
+from core import plans
+from database.connection import get_conn, get_pipeline_conn
+from database.repos import user_repo
 from pipeline import crypto, retention
 
 
@@ -100,3 +102,34 @@ def rotate_encryption_key(
 
     logger.info("encryption_key_rotated", **result)
     return result
+
+
+@router.post(
+    "/digest/send-all",
+    response_model=dict,
+    dependencies=[Depends(verify_sync_token)],
+)
+def send_weekly_digests() -> dict:
+    """
+    Send the weekly AI spending digest to all Pro users who have digest_enabled.
+    Token-guarded — invoked by the GitHub Actions Monday cron, never the browser.
+    """
+    from sqlalchemy import text
+    from pipeline import digest as digest_module
+
+    with get_pipeline_conn(None) as conn:
+        rows = conn.execute(
+            text("SELECT id, plan FROM users WHERE digest_enabled = true")
+        ).fetchall()
+
+    user_ids = [str(r.id) for r in rows if plans.is_pro(r.plan)]
+    logger.info("digest_sweep_start", users=len(user_ids))
+
+    results = [digest_module.run_digest_for_user(uid) for uid in user_ids]
+    sent = sum(1 for r in results if r.get("sent"))
+    skipped = sum(1 for r in results if r.get("skipped"))
+    errors = sum(1 for r in results if r.get("error"))
+
+    summary = {"users": len(user_ids), "sent": sent, "skipped": skipped, "errors": errors}
+    logger.info("digest_sweep_done", **summary)
+    return summary

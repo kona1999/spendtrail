@@ -3,7 +3,8 @@ SpendTrail — Goals CRUD and progress calculation.
 Goals are time-bound spending limits per category, backed by PostgreSQL.
 """
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, date as _date
+from dateutil.relativedelta import relativedelta
 from pathlib import Path
 
 import pandas as pd
@@ -159,4 +160,77 @@ def compute_goal_progress(goal: dict, transactions_df: pd.DataFrame) -> dict:
         "pct_used":  pct_used,
         "status":    status,
         "end_date":  end.isoformat(),
+    }
+
+
+def compute_debt_payoff_progress(goal: dict, debt: dict) -> dict:
+    """
+    Progress for a debt_payoff goal.
+
+    Uses the debt's current_balance, emi_amount, and interest_rate_pct to
+    project a monthly amortization schedule until the balance hits 0.
+
+    Returns the standard GoalProgress shape plus:
+      months_remaining   — int
+      payoff_date        — ISO date string
+      projected_schedule — list[{month: str, balance: float}] (≤60 entries)
+    """
+    principal    = float(debt.get("principal_amount") or debt.get("current_balance") or 0)
+    current_bal  = float(debt.get("current_balance") or 0)
+    emi          = float(debt.get("emi_amount") or 0)
+    annual_rate  = float(debt.get("interest_rate_pct") or 0)
+    monthly_rate = annual_rate / 100 / 12
+
+    today = _date.today()
+
+    # Simulate amortization from current balance
+    schedule: list[dict] = []
+    balance = current_bal
+    month_cursor = today
+    months_remaining = 0
+
+    for _ in range(600):   # cap at 50 years
+        if balance <= 0 or emi <= 0:
+            break
+        if monthly_rate > 0:
+            interest          = balance * monthly_rate
+            principal_payment = max(0.0, emi - interest)
+        else:
+            principal_payment = emi
+        balance      = max(0.0, balance - principal_payment)
+        month_cursor = month_cursor + relativedelta(months=1)
+        months_remaining += 1
+        if len(schedule) < 60:
+            schedule.append({
+                "month":   month_cursor.strftime("%Y-%m"),
+                "balance": round(balance, 2),
+            })
+
+    payoff_date = (today + relativedelta(months=months_remaining)).isoformat()
+
+    # Standard GoalProgress fields — amount = original principal, actual = paid so far
+    amount_orig = principal if principal > 0 else current_bal
+    actual      = max(0.0, amount_orig - current_bal)
+    pct_used    = (actual / amount_orig * 100) if amount_orig > 0 else 0.0
+
+    if current_bal <= 0:
+        status = "Goal Met"
+    elif pct_used >= 80:
+        status = "Near Goal"
+    else:
+        status = "In Progress"
+
+    end = today + relativedelta(months=months_remaining)
+
+    return {
+        **goal,
+        "amount":             amount_orig,
+        "actual":             round(actual, 2),
+        "remaining":          round(current_bal, 2),
+        "pct_used":           round(pct_used, 2),
+        "status":             status,
+        "end_date":           end.isoformat(),
+        "months_remaining":   months_remaining,
+        "payoff_date":        payoff_date,
+        "projected_schedule": schedule,
     }

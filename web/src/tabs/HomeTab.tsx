@@ -4,6 +4,7 @@ import NetWorthPanel from "../components/home/NetWorthPanel";
 import AccountsPanel from "../components/home/AccountsPanel";
 import DebtsPanel from "../components/home/DebtsPanel";
 import ExportsPanel from "../components/home/ExportsPanel";
+import NotificationsPanel from "../components/home/NotificationsPanel";
 
 export default function HomeTab({
   availableMonths,
@@ -13,6 +14,7 @@ export default function HomeTab({
   return (
     <div className="space-y-6">
       <AlertsStrip />
+      <NotificationsPanel />
       <ForecastStrip />
       <NetWorthPanel />
       <AccountsPanel />

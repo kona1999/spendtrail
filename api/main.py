@@ -38,8 +38,9 @@ from api.middleware import (
 )
 from api.routes import (
     account, accounts, admin, ai, alerts, analytics, billing, budget,
-    card_accounts, connections, debts, exports, forecast, goals, gold, ingest,
-    manual, plan, plaid, subscriptions, tax,
+    card_accounts, categorization, connections, debts, exports, forecast, goals,
+    gold, india_aa, ingest, manual, notifications, plan, plaid, salt_edge,
+    splits, subscriptions, tax,
 )
 from api.errors import register_exception_handlers
 from core.logging import configure_logging, get_logger
@@ -112,6 +113,11 @@ _routers = [
     card_accounts.router,
     plaid.router,
     admin.router,
+    notifications.router,
+    splits.router,
+    categorization.router,
+    salt_edge.router,
+    india_aa.router,
 ]
 
 for _router in _routers:

@@ -17,7 +17,7 @@ def list_goals(conn) -> list:
     rows = conn.execute(
         text(
             "SELECT id, goal_type, name, category, amount, timeframe_months, "
-            "       timeframe_label, start_date, created_at "
+            "       timeframe_label, start_date, created_at, linked_debt_id "
             "FROM savings_goals "
             "WHERE user_id = NULLIF(current_setting('app.user_id', true), '')::uuid "
             "ORDER BY created_at"
@@ -34,6 +34,7 @@ def list_goals(conn) -> list:
             "timeframe_label":  r.timeframe_label,
             "start_date":       r.start_date.isoformat(),
             "created_at":       r.created_at.isoformat(),
+            "linked_debt_id":   str(r.linked_debt_id) if r.linked_debt_id else None,
         }
         for r in rows
     ]
@@ -48,6 +49,7 @@ def create_goal(
     timeframe_label: str,
     goal_type: str = "spending_cap",
     name: str | None = None,
+    linked_debt_id: str | None = None,
 ) -> dict:
     """Insert a new goal. Returns the new goal dict."""
     gid   = str(uuid.uuid4())
@@ -56,8 +58,8 @@ def create_goal(
         text(
             "INSERT INTO savings_goals "
             "(id, user_id, goal_type, name, category, amount, "
-            " timeframe_months, timeframe_label, start_date) "
-            "VALUES (:id, :uid, :gt, :name, :cat, :amt, :tm, :tl, :sd)"
+            " timeframe_months, timeframe_label, start_date, linked_debt_id) "
+            "VALUES (:id, :uid, :gt, :name, :cat, :amt, :tm, :tl, :sd, :did)"
         ),
         {
             "id":  gid,
@@ -69,6 +71,7 @@ def create_goal(
             "tm":  timeframe_months,
             "tl":  timeframe_label,
             "sd":  today,
+            "did": linked_debt_id,
         },
     )
     return {
@@ -81,6 +84,7 @@ def create_goal(
         "timeframe_label":  timeframe_label,
         "start_date":       today.isoformat(),
         "created_at":       datetime.now().isoformat(),
+        "linked_debt_id":   linked_debt_id,
     }
 
 

@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { FileSpreadsheet, Tag, AlertCircle } from "lucide-react";
+import { FileSpreadsheet, Tag, AlertCircle, Sparkles, CheckCircle2 } from "lucide-react";
 import {
   fetchTaxReport, fetchTaxTransactions, fetchTaxCategories,
-  setTaxTag, taxReportExportUrl,
-  TaxTransaction,
+  fetchTaxSuggestions, setTaxTag, taxReportExportUrl,
+  TaxTransaction, TaxSuggestion,
 } from "../lib/api";
 import { usePlan } from "../hooks/usePlan";
 import { fmtMoney } from "../lib/format";
@@ -32,6 +32,11 @@ export default function TaxTab() {
     queryKey: ["tax-categories"],
     queryFn: fetchTaxCategories,
     staleTime: Infinity,
+  });
+
+  const { data: suggestions = [] } = useQuery({
+    queryKey: ["tax-suggestions", year],
+    queryFn: () => fetchTaxSuggestions(year),
   });
 
   const tagMutation = useMutation({
@@ -118,8 +123,70 @@ export default function TaxTab() {
         </div>
       )}
 
+      {/* AI Suggestions */}
+      {suggestions.length > 0 && (
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-accent" />
+            <h3 className="text-sm font-semibold">AI Suggestions</h3>
+            <span className="text-xs text-muted bg-panel px-2 py-0.5 rounded-full border border-border">
+              {suggestions.length} potential deduction{suggestions.length !== 1 ? "s" : ""}
+            </span>
+          </div>
+          <div className="rounded-xl border border-border overflow-hidden">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-border bg-panel text-left text-muted text-xs uppercase tracking-wide">
+                  <th className="px-4 py-2.5">Date</th>
+                  <th className="px-4 py-2.5">Description</th>
+                  <th className="px-4 py-2.5 text-right">Amount</th>
+                  <th className="px-4 py-2.5">Suggested Category</th>
+                  <th className="px-4 py-2.5 text-right">Confidence</th>
+                  <th className="px-4 py-2.5 w-8"></th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {suggestions.map((s: TaxSuggestion) => (
+                  <tr key={s.id} className="hover:bg-panel/50 transition-colors">
+                    <td className="px-4 py-2.5 text-muted whitespace-nowrap">{s.date}</td>
+                    <td className="px-4 py-2.5 max-w-[220px] truncate">{s.description}</td>
+                    <td className="px-4 py-2.5 text-right font-medium">{fmtMoney(s.amount)}</td>
+                    <td className="px-4 py-2.5 text-xs text-accent">
+                      {categories.find((c) => c.id === s.suggested_category)?.label
+                        ?? s.suggested_category}
+                    </td>
+                    <td className="px-4 py-2.5 text-right text-xs text-muted">
+                      {Math.round(s.confidence * 100)}%
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <button
+                        onClick={() =>
+                          tagMutation.mutate({
+                            id: s.id,
+                            taxDeductible: true,
+                            taxCategory: s.suggested_category,
+                          })
+                        }
+                        className="text-accent hover:text-accent/70 transition-colors"
+                        title="Accept suggestion"
+                        disabled={tagMutation.isPending}
+                      >
+                        <CheckCircle2 className="w-4 h-4" />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="text-xs text-muted">
+            Click <CheckCircle2 className="w-3 h-3 inline" /> to accept a suggestion and add it to your deductible transactions.
+          </p>
+        </div>
+      )}
+
       {/* How-to hint when no tagged transactions yet */}
-      {!txLoading && transactions.length === 0 && (
+      {!txLoading && transactions.length === 0 && suggestions.length === 0 && (
         <div className="rounded-xl border border-border bg-panel/50 p-6 text-center text-muted">
           <Tag className="w-8 h-8 mx-auto mb-3 opacity-40" />
           <p className="font-medium mb-1">No deductible transactions tagged yet</p>

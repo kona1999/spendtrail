@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, Download, ScrollText, Trash2, Loader2 } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { AlertTriangle, Bell, Download, ScrollText, Trash2, Loader2 } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
-import { AuditEvent, deleteMyAccount, downloadMyData, fetchAuditLog } from "../lib/api";
+import { AuditEvent, deleteMyAccount, downloadMyData, fetchAccountSettings, fetchAuditLog, updateAccountSettings } from "../lib/api";
 import PrivacyPolicy from "../content/PrivacyPolicy";
 
 const EVENT_LABELS: Record<string, string> = {
@@ -190,9 +190,61 @@ function DangerZone() {
   );
 }
 
+function DigestToggle() {
+  const qc = useQueryClient();
+  const { data, isLoading } = useQuery({
+    queryKey: ["account-settings"],
+    queryFn: fetchAccountSettings,
+  });
+  const m = useMutation({
+    mutationFn: (enabled: boolean) => updateAccountSettings({ digest_enabled: enabled }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["account-settings"] }),
+  });
+
+  const enabled = data?.digest_enabled ?? true;
+
+  return (
+    <div className="panel space-y-3">
+      <div className="flex items-center gap-2">
+        <Bell className="w-5 h-5 text-accent" aria-hidden />
+        <h3 className="font-semibold">Weekly AI digest</h3>
+      </div>
+      <p className="text-sm text-muted">
+        Every Monday, SpendTrail sends a short AI-generated email summarising your
+        spending from the past week — top categories, trends, and actionable tips.
+        Pro plan only.
+      </p>
+      <div className="flex items-center gap-3">
+        <button
+          role="switch"
+          aria-checked={enabled}
+          disabled={isLoading || m.isPending}
+          onClick={() => m.mutate(!enabled)}
+          className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-accent ${
+            enabled ? "bg-accent" : "bg-border"
+          } disabled:opacity-50`}
+        >
+          <span
+            className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition-transform ${
+              enabled ? "translate-x-5" : "translate-x-0"
+            }`}
+          />
+        </button>
+        <span className="text-sm">
+          {isLoading ? "Loading…" : enabled ? "Enabled — you'll receive weekly digests" : "Disabled — no digest emails"}
+        </span>
+      </div>
+      {m.isError && (
+        <p className="text-xs text-danger">Failed to save preference. Try again.</p>
+      )}
+    </div>
+  );
+}
+
 export default function PrivacyDataTab() {
   return (
     <div className="space-y-8 max-w-2xl">
+      <DigestToggle />
       <ExportData />
       <AuditLogPanel />
       <DangerZone />

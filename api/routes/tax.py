@@ -20,6 +20,7 @@ from api.deps.auth import current_user_id
 from api.routes.exports import require_pro
 from database.connection import get_conn
 from database.repos import tax_repo
+from pipeline.tax_classifier import suggest_for_transactions
 
 router = APIRouter(prefix="/tax", tags=["tax"])
 
@@ -86,6 +87,24 @@ def list_transactions(
     with get_conn(user_id) as conn:
         rows = tax_repo.list_tax_transactions(conn, user_id, year)
     return {"transactions": rows, "count": len(rows)}
+
+
+@router.get("/suggestions")
+def get_suggestions(
+    year: int | None = None,
+    user_id: str = Depends(current_user_id),
+) -> dict:
+    """
+    AI-generated tax deduction suggestions for untagged transactions.
+    Runs the rule-based classifier on untagged debits; returns medium-to-high
+    confidence matches for user review. Accepting a suggestion calls the
+    existing PATCH /tax/transactions/{id} endpoint.
+    """
+    with get_conn(user_id) as conn:
+        rows = tax_repo.list_untagged_transactions(conn, user_id, year)
+    suggestions = suggest_for_transactions(rows)
+    # Cap at 50 to keep the UI manageable
+    return {"suggestions": suggestions[:50], "total": len(suggestions)}
 
 
 @router.get("/report/export")

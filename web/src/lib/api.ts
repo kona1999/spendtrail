@@ -36,7 +36,30 @@ export type BudgetActualRow = {
   variance: number;
   pct_used: number;
   status: "On Track" | "Near Limit" | "Over Budget" | "No Budget";
+  rollover_enabled: boolean;
+  rollover_amount: number;
 };
+
+export type RolloverData = Record<
+  string,
+  { rollover_enabled: boolean; rollover_amount: number }
+>;
+
+export async function fetchRollover(): Promise<RolloverData> {
+  const { data } = await api.get<{ rollover: RolloverData }>("/budget/rollover");
+  return data.rollover;
+}
+
+export async function setRollover(
+  category: string,
+  enabled: boolean,
+): Promise<void> {
+  await api.patch(`/budget/rollover/${category}`, { enabled });
+}
+
+export async function applyRollover(month?: string): Promise<void> {
+  await api.post("/budget/rollover/apply", null, { params: month ? { month } : {} });
+}
 
 export async function fetchBudgets(): Promise<BudgetMap> {
   const { data } = await api.get<BudgetMap>("/budget");
@@ -77,6 +100,8 @@ export type HealthScore = {
   grade: "A" | "B" | "C" | "D" | "F";
   components: Record<string, HealthComponent>;
   insights: string[];
+  emergency_fund_months: number;
+  debt_to_income_pct: number;
 };
 
 export async function fetchHealthScore(nMonths = 3): Promise<HealthScore> {
@@ -88,7 +113,7 @@ export async function fetchHealthScore(nMonths = 3): Promise<HealthScore> {
 
 export type GoalProgress = {
   id: string;
-  goal_type: "spending_limit" | "savings_target";
+  goal_type: "spending_limit" | "savings_target" | "debt_payoff";
   name: string | null;
   category: string;
   amount: number;
@@ -101,12 +126,23 @@ export type GoalProgress = {
   remaining: number;
   pct_used: number;
   status: string;
+  linked_debt_id?: string | null;
+  months_remaining?: number | null;
+  payoff_date?: string | null;
+  projected_schedule?: { month: string; balance: number }[] | null;
 };
 
 export type GoalsResponse = {
   spending_limits: GoalProgress[];
   savings_targets: GoalProgress[];
-  summary: { total: number; on_track: number; at_risk: number; savings_targets: number };
+  debt_payoffs: GoalProgress[];
+  summary: {
+    total: number;
+    on_track: number;
+    at_risk: number;
+    savings_targets: number;
+    debt_payoffs: number;
+  };
 };
 
 export type GoalsMeta = {
@@ -140,6 +176,13 @@ export async function createSavingsGoal(payload: {
   timeframe_label: string;
 }): Promise<GoalProgress> {
   const { data } = await api.post<GoalProgress>("/goals/savings", payload);
+  return data;
+}
+
+export async function createDebtPayoffGoal(payload: {
+  linked_debt_id: string;
+}): Promise<GoalProgress> {
+  const { data } = await api.post<GoalProgress>("/goals/debt-payoff", payload);
   return data;
 }
 
@@ -347,6 +390,7 @@ export type Forecast = {
     projected: number;
     budget: number;
     status: ForecastStatus;
+    seasonal_adjustment_pct?: number | null;
   };
   categories: Array<{
     category: string;
@@ -356,6 +400,7 @@ export type Forecast = {
     projected: number;
     budget: number;
     status: ForecastStatus;
+    seasonal_adjustment_pct?: number | null;
   }>;
 };
 
@@ -852,4 +897,145 @@ export async function setTaxTag(
 
 export function taxReportExportUrl(year: number): string {
   return `/tax/report/export?year=${year}`;
+}
+
+export type TaxSuggestion = {
+  id: string;
+  date: string;
+  description: string;
+  amount: number;
+  category: string | null;
+  suggested_category: string | null;
+  confidence: number;
+};
+
+export async function fetchTaxSuggestions(year?: number): Promise<TaxSuggestion[]> {
+  const { data } = await api.get<{ suggestions: TaxSuggestion[]; total: number }>(
+    "/tax/suggestions",
+    { params: year ? { year } : {} },
+  );
+  return data.suggestions;
+}
+
+// ── Notifications ─────────────────────────────────────────────────────────── //
+
+export type Notification = {
+  id: string;
+  type: "budget_breach" | "large_transaction" | "low_balance" | "bill_due";
+  channel: string;
+  payload: Record<string, unknown>;
+  dedup_key: string;
+  sent_at: string | null;
+  read_at: string | null;
+  created_at: string;
+};
+
+export type NotificationList = {
+  items: Notification[];
+  unread: number;
+};
+
+export async function fetchNotifications(unreadOnly = false): Promise<NotificationList> {
+  const res = await api.get<NotificationList>("/notifications", {
+    params: { unread_only: unreadOnly, limit: 50 },
+  });
+  return res.data;
+}
+
+export async function markNotificationsRead(ids: string[]): Promise<void> {
+  await api.post("/notifications/read", { ids });
+}
+
+export async function markAllNotificationsRead(): Promise<void> {
+  await api.post("/notifications/read", { ids: [], all: true });
+}
+
+// ── Account settings ──────────────────────────────────────────────────────── //
+
+export type AccountSettings = {
+  digest_enabled: boolean;
+};
+
+export async function fetchAccountSettings(): Promise<AccountSettings> {
+  const res = await api.get<AccountSettings>("/account/settings");
+  return res.data;
+}
+
+export async function updateAccountSettings(settings: Partial<AccountSettings>): Promise<AccountSettings> {
+  const res = await api.patch<AccountSettings>("/account/settings", settings);
+  return res.data;
+}
+
+// ── Transaction splits ────────────────────────────────────────────────────── //
+
+export type Split = {
+  id: string;
+  transaction_id: string;
+  amount: number;
+  category: string;
+  sub_category: string;
+  note: string;
+  created_at: string | null;
+};
+
+export type SplitList = {
+  transaction_id: string;
+  splits: Split[];
+};
+
+export type SplitInput = {
+  amount: number;
+  category: string;
+  sub_category?: string;
+  note?: string;
+};
+
+export async function fetchSplits(transactionId: string): Promise<SplitList> {
+  const res = await api.get<SplitList>(`/transactions/${transactionId}/splits`);
+  return res.data;
+}
+
+export async function replaceSplits(transactionId: string, splits: SplitInput[]): Promise<SplitList> {
+  const res = await api.put<SplitList>(`/transactions/${transactionId}/splits`, splits);
+  return res.data;
+}
+
+// ── Category corrections (I012) ───────────────────────────────────────────── //
+
+export type CategoryPatchResult = {
+  ok: boolean;
+  changed: boolean;
+  category?: string;
+  sub_category?: string;
+};
+
+export async function patchCategory(
+  transactionId: string,
+  category: string,
+  subCategory = "",
+): Promise<CategoryPatchResult> {
+  const res = await api.patch<CategoryPatchResult>(
+    `/transactions/${transactionId}/category`,
+    { category, sub_category: subCategory },
+  );
+  return res.data;
+}
+
+export type CategorySuggestion = {
+  category: string;
+  sub_category: string;
+  category_type: string;
+  confidence: number;
+  source: "ml" | "rules";
+};
+
+export async function suggestCategory(
+  description: string,
+  amount = 0,
+): Promise<CategorySuggestion> {
+  const res = await api.post<CategorySuggestion>("/transactions/categorize/suggest", {
+    description,
+    amount,
+  });
+  return res.data;
 }

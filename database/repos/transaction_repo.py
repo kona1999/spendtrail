@@ -53,6 +53,9 @@ def insert_silver_batch(
             "category_type":    r.get("category_type") or None,
             "payment_mode":     None,
             "dedup_hash":       dh,
+            # Tax classifier pre-tags high-confidence deductible transactions (I010)
+            "tax_deductible":   bool(r.get("tax_deductible", False)),
+            "tax_category":     r.get("tax_category") or None,
         })
 
     inserted = 0
@@ -62,11 +65,12 @@ def insert_silver_batch(
                 "INSERT INTO transactions "
                 "(id, user_id, statement_id, date, description, amount, transaction_type, source, "
                 " year, month, month_name, week, year_month, category, sub_category, "
-                " category_type, payment_mode, dedup_hash) "
+                " category_type, payment_mode, dedup_hash, tax_deductible, tax_category) "
                 "VALUES "
                 "(:id, :user_id, :statement_id, :date, :description, :amount, :transaction_type, "
                 " :source, :year, :month, :month_name, :week, :year_month, :category, "
-                " :sub_category, :category_type, :payment_mode, :dedup_hash) "
+                " :sub_category, :category_type, :payment_mode, :dedup_hash, "
+                " :tax_deductible, :tax_category) "
                 "ON CONFLICT (user_id, dedup_hash) DO NOTHING"
             ),
             row,
@@ -174,16 +178,18 @@ def upsert_connector_batch(
             "ct":         t.get("category_type") or None,
             "pm":         t.get("payment_mode") or None,
             "dh":         _connector_dedup_hash(source, ext),
+            "cc":         str(t.get("currency_code") or "USD").upper(),
+            "ao":         t.get("amount_original") or None,
         }
         result = conn.execute(
             text(
                 "INSERT INTO transactions "
                 "(id, user_id, connection_id, date, description, amount, transaction_type, "
                 " source, external_id, year, month, month_name, week, year_month, "
-                " category, category_type, payment_mode, dedup_hash) "
+                " category, category_type, payment_mode, dedup_hash, currency_code, amount_original) "
                 "VALUES "
                 "(:id, :uid, :cid, :date, :desc, :amount, :tt, :source, :ext, "
-                " :year, :month, :mname, :week, :ym, :cat, :ct, :pm, :dh) "
+                " :year, :month, :mname, :week, :ym, :cat, :ct, :pm, :dh, :cc, :ao) "
                 "ON CONFLICT (user_id, source, external_id) WHERE external_id IS NOT NULL "
                 "DO UPDATE SET "
                 "  date = EXCLUDED.date, description = EXCLUDED.description, "
@@ -191,7 +197,8 @@ def upsert_connector_batch(
                 "  year = EXCLUDED.year, month = EXCLUDED.month, month_name = EXCLUDED.month_name, "
                 "  week = EXCLUDED.week, year_month = EXCLUDED.year_month, "
                 "  category = EXCLUDED.category, category_type = EXCLUDED.category_type, "
-                "  payment_mode = EXCLUDED.payment_mode, connection_id = EXCLUDED.connection_id "
+                "  payment_mode = EXCLUDED.payment_mode, connection_id = EXCLUDED.connection_id, "
+                "  currency_code = EXCLUDED.currency_code, amount_original = EXCLUDED.amount_original "
                 "RETURNING (xmax = 0) AS inserted"
             ),
             row,
@@ -206,6 +213,38 @@ def upsert_connector_batch(
 def row_inserted(result) -> bool:
     """True if the upsert RETURNING row indicates an INSERT (xmax = 0) vs an UPDATE."""
     return bool(result.inserted)
+
+
+def update_category(
+    conn,
+    user_id: str,
+    txn_id: str,
+    category: str,
+    sub_category: str = "",
+) -> bool:
+    """Update category/sub_category for a single transaction. Returns True if row found."""
+    result = conn.execute(
+        text(
+            "UPDATE transactions SET category = :cat, sub_category = :sub "
+            "WHERE id = :id AND user_id = :uid"
+        ),
+        {"cat": category, "sub": sub_category, "id": txn_id, "uid": user_id},
+    )
+    return result.rowcount > 0
+
+
+def get_transaction_by_id(conn, user_id: str, txn_id: str) -> dict | None:
+    """Return a single transaction dict (id, description, category) or None."""
+    row = conn.execute(
+        text(
+            "SELECT id, description, category, sub_category "
+            "FROM transactions WHERE id = :id AND user_id = :uid"
+        ),
+        {"id": txn_id, "uid": user_id},
+    ).fetchone()
+    if row is None:
+        return None
+    return {"id": str(row[0]), "description": row[1], "category": row[2], "sub_category": row[3]}
 
 
 def delete_transaction(conn, user_id: str, txn_id: str) -> bool:
@@ -265,17 +304,39 @@ NON_CASH_SOURCES = ("splitwise",)
 
 
 def get_all_transactions(conn) -> pd.DataFrame:
+    """
+    Return all transactions for the current user.
+
+    Transactions that have been split (I008) are expanded: the parent row is
+    replaced by one row per split, each carrying the parent's date/description/
+    source/year/month/year_month but with the split's amount/category. Unsplit
+    transactions are returned as-is.
+
+    The `id` column is the parent transaction UUID (useful for the split editor).
+    For split rows it is the parent id repeated — the frontend can group/detect
+    splits by checking for `is_split = true`.
+    """
     rows = conn.execute(
         text(
-            "SELECT date, description, amount, transaction_type, source, "
-            "year, month, month_name, week, year_month, category, sub_category, category_type "
-            f"FROM transactions WHERE {_USER_FILTER} ORDER BY date DESC"
+            # Unsplit parent rows (no matching split rows)
+            "SELECT t.id, t.date, t.description, t.amount, t.transaction_type, t.source, "
+            "       t.year, t.month, t.month_name, t.week, t.year_month, "
+            "       t.category, t.sub_category, t.category_type, false AS is_split "
+            f"FROM transactions t WHERE {_USER_FILTER} "
+            "  AND NOT EXISTS (SELECT 1 FROM transaction_splits s WHERE s.transaction_id = t.id) "
+            "UNION ALL "
+            # Split rows — each split replaces the parent in analytics
+            "SELECT t.id, t.date, t.description, s.amount, t.transaction_type, t.source, "
+            "       t.year, t.month, t.month_name, t.week, t.year_month, "
+            "       s.category, s.sub_category, t.category_type, true AS is_split "
+            f"FROM transactions t JOIN transaction_splits s ON s.transaction_id = t.id AND {_USER_FILTER} "
+            "ORDER BY date DESC"
         )
     ).fetchall()
     df = pd.DataFrame(rows, columns=[
-        "date", "description", "amount", "transaction_type", "source",
+        "id", "date", "description", "amount", "transaction_type", "source",
         "year", "month", "month_name", "week", "year_month",
-        "category", "sub_category", "category_type",
+        "category", "sub_category", "category_type", "is_split",
     ])
     return _to_float(df, "amount")
 
@@ -309,6 +370,26 @@ def get_cashflow_summary(conn) -> pd.DataFrame:
             "GROUP BY year_month, category, sub_category ORDER BY year_month, category"
         ),
         {"excl": list(NON_CASH_SOURCES)},
+    ).fetchall()
+    df = pd.DataFrame(rows, columns=["year_month", "category", "sub_category", "total_spend"])
+    return _to_float(df, "total_spend")
+
+
+def get_splitwise_summary(conn) -> pd.DataFrame:
+    """
+    Month × category expense summary for **Splitwise-only** spend.
+
+    Complement of get_cashflow_summary — returns only rows where source='splitwise'.
+    Used by CashFlowTab's "show shared expenses" toggle so the frontend can render
+    Splitwise amounts as visually distinct nodes in the Sankey chart.
+    """
+    rows = conn.execute(
+        text(
+            "SELECT year_month, category, sub_category, SUM(amount) AS total_spend "
+            f"FROM transactions WHERE category_type = 'expense' AND {_USER_FILTER} "
+            "AND source = 'splitwise' "
+            "GROUP BY year_month, category, sub_category ORDER BY year_month, category"
+        )
     ).fetchall()
     df = pd.DataFrame(rows, columns=["year_month", "category", "sub_category", "total_spend"])
     return _to_float(df, "total_spend")

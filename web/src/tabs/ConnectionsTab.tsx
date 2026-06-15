@@ -8,7 +8,9 @@ import {
   Clock3,
   Eye,
   EyeOff,
+  Globe,
   KeyRound,
+  Landmark,
   Plus,
   Plug,
   RefreshCw,
@@ -41,16 +43,22 @@ type FieldDef = {
   hint?: string;
 };
 
-const PROVIDER_META: Record<string, { label: string; Icon: LucideIcon; fields: FieldDef[] }> = {
+type ProviderMeta = { label: string; Icon: LucideIcon; fields: FieldDef[]; region: string; description?: string };
+
+const PROVIDER_META: Record<string, ProviderMeta> = {
   plaid_bank: {
-    label: "Bank account",
+    label: "Bank account (Plaid)",
     Icon: Building2,
     fields: [],
+    region: "US/CA",
+    description: "US and Canadian banks via Plaid — Chase, BofA, Wells Fargo, TD, and 12,000+ others.",
   },
   crypto_wallet: {
     label: "Crypto wallet",
     Icon: Wallet,
     fields: [{ key: "address", label: "Public wallet address", placeholder: "0x…" }],
+    region: "Global",
+    description: "Track Ethereum, Polygon, or other EVM wallet balances. No private key required.",
   },
   splitwise: {
     label: "Splitwise",
@@ -61,6 +69,8 @@ const PROVIDER_META: Record<string, { label: string; Icon: LucideIcon; fields: F
       type: "password",
       hint: "Use the API key from your Splitwise project detail page, not the consumer key or secret.",
     }],
+    region: "Global",
+    description: "Import shared expenses and settle net balances from Splitwise.",
   },
   crypto_exchange: {
     label: "Crypto exchange",
@@ -71,8 +81,31 @@ const PROVIDER_META: Record<string, { label: string; Icon: LucideIcon; fields: F
       { key: "secret", label: "API secret", type: "password" },
       { key: "password", label: "Passphrase (some exchanges only)", type: "password", optional: true },
     ],
+    region: "Global",
+    description: "Connect a crypto exchange with a read-only API key to import trades and balances.",
+  },
+  salt_edge: {
+    label: "European bank (Salt Edge)",
+    Icon: Globe,
+    fields: [],
+    region: "UK/EU",
+    description: "UK and European banks via Salt Edge open banking — 5,000+ institutions across 50+ countries.",
+  },
+  india_aa: {
+    label: "Indian bank (AA)",
+    Icon: Landmark,
+    fields: [
+      { key: "mobile", label: "Mobile number linked to your bank", placeholder: "+91 9876543210" },
+      { key: "fip_ids", label: "Banks to connect", placeholder: "HDFC-FIP, ICICI-FIP, SBI-FIP", optional: true,
+        hint: "Comma-separated FIP IDs. Leave blank to connect all three major banks." },
+    ],
+    region: "India",
+    description: "HDFC, ICICI, SBI, Axis, Kotak and many more via the RBI Account Aggregator framework.",
   },
 };
+
+const REGIONS = ["All", "US/CA", "UK/EU", "India", "Global"] as const;
+type Region = typeof REGIONS[number];
 
 const STATUS_META: Record<string, { tint: string; label: string; Icon: LucideIcon }> = {
   active: { tint: "#2ecc71", label: "Active", Icon: CheckCircle2 },
@@ -354,6 +387,7 @@ export default function ConnectionsTab() {
   const deleteMut = useDeleteConnection();
   const syncMut = useSyncConnection();
   const syncAllMut = useSyncAll();
+  const [region, setRegion] = useState<Region>("All");
   // After an OAuth bank bounces the user back, the page reloads fresh — re-open
   // the Plaid panel so PlaidLink can resume the in-flight Link session.
   const [addMode, setAddMode] = useState<AddMode>(
@@ -366,9 +400,12 @@ export default function ConnectionsTab() {
   if (!isPro) return <ProGate />;
 
   const connections = q.data?.connections ?? [];
-  const providers = (q.data?.providers ?? Object.keys(PROVIDER_META)).filter(
+  const allProviders = (q.data?.providers ?? Object.keys(PROVIDER_META)).filter(
     (p) => p !== "plaid_bank",
   );
+  const providers = region === "All"
+    ? allProviders
+    : allProviders.filter((p) => PROVIDER_META[p]?.region === region);
   const activeCount = connections.filter((c) => c.status === "active").length;
   const errorCount = connections.filter((c) => c.status === "error").length;
   const lastSynced = connections
@@ -428,11 +465,28 @@ export default function ConnectionsTab() {
         )}
 
         {addMode === "other" && (
-          <AddForm
-            providers={providers}
-            disclosures={consentQ.data ?? []}
-            onCancel={() => setAddMode("none")}
-          />
+          <div className="space-y-3">
+            <div className="flex flex-wrap gap-1.5">
+              {REGIONS.map((r) => (
+                <button
+                  key={r}
+                  onClick={() => setRegion(r)}
+                  className={`text-xs px-3 py-1 rounded-full border transition-colors ${
+                    region === r
+                      ? "bg-accent text-white border-accent"
+                      : "border-border text-muted hover:text-text"
+                  }`}
+                >
+                  {r}
+                </button>
+              ))}
+            </div>
+            <AddForm
+              providers={providers}
+              disclosures={consentQ.data ?? []}
+              onCancel={() => setAddMode("none")}
+            />
+          </div>
         )}
 
         {syncAllMut.isSuccess && !syncAllMut.isPending && (

@@ -30,7 +30,7 @@ from cryptography.fernet import InvalidToken
 from core.logging import get_logger
 from core import plans
 from database.connection import get_conn, get_pipeline_conn
-from database.repos import balance_repo, connection_repo, transaction_repo, user_repo
+from database.repos import account_repo, balance_repo, connection_repo, subscription_repo, transaction_repo, user_repo
 from pipeline.connectors import (
     ConnectorError,
     SyncResult,
@@ -47,6 +47,7 @@ _CREDENTIAL_DECRYPT_ERROR = (
 
 def _canon_to_dict(txn) -> dict[str, Any]:
     """CanonicalTransaction → the dict shape transaction_repo.upsert expects."""
+    original = txn.metadata.get("original_amount") if txn.metadata else None
     return {
         "external_id":      txn.external_id,
         "date":             txn.date,
@@ -56,6 +57,8 @@ def _canon_to_dict(txn) -> dict[str, Any]:
         "category":         txn.category,
         "category_type":    txn.category_type,
         "payment_mode":     txn.payment_mode,
+        "currency_code":    getattr(txn, "currency", "USD") or "USD",
+        "amount_original":  original,
     }
 
 
@@ -197,6 +200,7 @@ def sync_user(user_id: str) -> list[dict[str, Any]]:
     Sync every active connection owned by one user. Returns per-connection
     summaries. Connectors are Pro-only (TC08): a non-Pro user (e.g. lapsed
     subscription) is skipped here too, so the scheduled sweep honors the gate.
+    After syncing, runs notification checks (budget, large txn, low balance, bill due).
     """
     with get_conn(user_id) as conn:
         if not plans.connectors_enabled(user_repo.get_plan(conn, user_id)):
@@ -208,7 +212,26 @@ def sync_user(user_id: str) -> list[dict[str, Any]]:
         if c["status"] != "active":
             continue
         results.append(sync_connection(user_id, c["id"]))
+
+    # Best-effort notification checks after sync — never block the sync result.
+    try:
+        _run_notification_checks(user_id)
+    except Exception as exc:
+        logger.warning("notification_check_error_post_sync", user_id=user_id, error=str(exc))
+
     return results
+
+
+def _run_notification_checks(user_id: str) -> None:
+    """Load all data needed for alert checks and dispatch."""
+    from pipeline.notification_dispatcher import check_and_dispatch
+    with get_conn(user_id) as conn:
+        email = user_repo.get_email(conn, user_id)
+        monthly_summary = transaction_repo.get_monthly_summary(conn)
+        all_transactions = transaction_repo.get_all_transactions(conn)
+        accounts = account_repo.list_accounts(conn, user_id)
+        subscriptions = subscription_repo.list_subscriptions(conn, user_id, status="active")
+        check_and_dispatch(conn, user_id, email, monthly_summary, all_transactions, accounts, subscriptions)
 
 
 def sync_all() -> dict[str, Any]:

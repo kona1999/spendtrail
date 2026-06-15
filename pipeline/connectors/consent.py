@@ -77,6 +77,36 @@ DISCLOSURES: dict[str, dict] = {
                 "DISABLED. SpendTrail can never place orders or move funds, and will "
                 "reject a key that has write access.",
     },
+    "salt_edge": {
+        "title": "Bank account via Salt Edge (UK / EU / global)",
+        "accesses": [
+            "Transaction history and account balances for the bank accounts you select",
+        ],
+        "stores": [
+            "An encrypted Salt Edge customer and connection reference (read-only)",
+            "Transactions and balances pulled from your bank, converted to your base currency",
+        ],
+        "stores_secret": True,
+        "read_only": True,
+        "note": "You authorise access inside Salt Edge's interface, never on SpendTrail. "
+                "SpendTrail requests account details and transactions only — it can never "
+                "initiate payments or move funds.",
+    },
+    "india_aa": {
+        "title": "Bank account via India Account Aggregator",
+        "accesses": [
+            "Transaction history and account summaries for the accounts you consent to share",
+        ],
+        "stores": [
+            "An encrypted consent handle issued by the Account Aggregator (read-only)",
+            "Transactions and balances pulled from your FIPs, converted to your base currency",
+        ],
+        "stores_secret": True,
+        "read_only": True,
+        "note": "You approve a time-bound consent on your Account Aggregator's consent "
+                "manager (Finvu / Setu). SpendTrail receives read-only financial information "
+                "for the scope you approve and can never initiate payments.",
+    },
 }
 
 
