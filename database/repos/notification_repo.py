@@ -17,7 +17,8 @@ def already_sent_today(conn, user_id: str, dedup_key: str) -> bool:
         text(
             "SELECT 1 FROM notifications "
             "WHERE user_id = :uid AND dedup_key = :key "
-            "  AND created_at::date = CURRENT_DATE "
+            # UTC day, matching the notifications_dedup_day unique index.
+            "  AND (created_at AT TIME ZONE 'UTC')::date = (now() AT TIME ZONE 'UTC')::date "
             "LIMIT 1"
         ),
         {"uid": user_id, "key": dedup_key},

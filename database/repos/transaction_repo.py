@@ -329,7 +329,9 @@ def get_all_transactions(conn) -> pd.DataFrame:
             "SELECT t.id, t.date, t.description, s.amount, t.transaction_type, t.source, "
             "       t.year, t.month, t.month_name, t.week, t.year_month, "
             "       s.category, s.sub_category, t.category_type, true AS is_split "
-            f"FROM transactions t JOIN transaction_splits s ON s.transaction_id = t.id AND {_USER_FILTER} "
+            # `transaction_splits` also has a user_id, so the shared _USER_FILTER's
+            # bare `user_id` is ambiguous in this join — qualify it to the parent.
+            f"FROM transactions t JOIN transaction_splits s ON s.transaction_id = t.id AND t.{_USER_FILTER} "
             "ORDER BY date DESC"
         )
     ).fetchall()

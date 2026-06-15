@@ -21,9 +21,13 @@ ALTER TABLE notifications ENABLE ROW LEVEL SECURITY;
 CREATE POLICY notifications_rls ON notifications
     USING (user_id = current_setting('app.user_id', true)::uuid);
 
--- Dedup: no more than one notification of a given key per user per calendar day
+-- Dedup: no more than one notification of a given key per user per calendar day.
+-- The day is computed in UTC: `created_at::date` casts a timestamptz using the
+-- session TimeZone, which is not IMMUTABLE and so is rejected in an index
+-- expression. `AT TIME ZONE 'UTC'` yields a fixed-zone timestamp whose ::date
+-- cast is immutable.
 CREATE UNIQUE INDEX IF NOT EXISTS notifications_dedup_day
-    ON notifications (user_id, dedup_key, (created_at::date));
+    ON notifications (user_id, dedup_key, ((created_at AT TIME ZONE 'UTC')::date));
 
 CREATE INDEX IF NOT EXISTS notifications_user_unread
     ON notifications (user_id, read_at)
