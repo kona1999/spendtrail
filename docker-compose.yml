@@ -35,6 +35,16 @@ services:
       timeout: 3s
       retries: 10
 
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6380:6379"           # exposed on 6380 so it doesn't clash with local Redis
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   api:
     build:
       context: .
@@ -54,12 +64,44 @@ services:
       ENFORCE_HTTPS: "false"
       LOG_FORMAT: console
       API_CORS_ORIGINS: "*"
+      # Async ingestion (Phase 1): enqueue to Redis; the worker service consumes.
+      REDIS_URL: redis://redis:6379/0
+      INGEST_ASYNC: "true"
+    volumes:
+      # Shared with the worker so local-staged uploads (data/inbox) are readable
+      # by both containers when AZURE_STORAGE_CONNECTION_STRING is unset.
+      - app_data:/app/data
     ports:
       - "8000:8000"
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: on-failure
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["python", "-m", "pipeline.worker"]
+    env_file:
+      - .env.docker
+    environment:
+      AZURE_POSTGRES_URL: postgresql://spendtrail_app:local_dev_password@db:5432/spendtrail
+      DB_REQUIRE_SSL: "false"
+      LOG_FORMAT: console
+      REDIS_URL: redis://redis:6379/0
+      INGEST_ASYNC: "true"
+    volumes:
+      - app_data:/app/data
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
     restart: on-failure
 
 volumes:
   pg_data:
+  app_data:

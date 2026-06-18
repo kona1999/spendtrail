@@ -207,16 +207,58 @@ export type UploadEntry = {
   use_azure: boolean;
 };
 
+export type IngestJobStatus = {
+  id: string;
+  status: "queued" | "running" | "done" | "error";
+  bank: string | null;
+  statement_month: string | null;
+  transactions_count: number | null;
+  duplicate: { id: string; bank: string; statement_month: string } | null;
+  error: string | null;
+};
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// POST /ingest returns either 200 (inline pipeline → full IngestResult) or 202
+// (async worker → {job_id}). In the async case we poll the job to completion and
+// resolve with the same IngestResult shape, so callers don't care which ran.
 export async function ingestPdf(
   file: File,
   overwrite = false,
 ): Promise<IngestResult> {
   const form = new FormData();
   form.append("file", file);
-  const { data } = await api.post<IngestResult>("/ingest", form, {
-    params: { overwrite },
-  });
-  return data;
+  const resp = await api.post<IngestResult | { job_id: string; status: string }>(
+    "/ingest",
+    form,
+    { params: { overwrite } },
+  );
+
+  if (resp.status !== 202) {
+    return resp.data as IngestResult;
+  }
+
+  const { job_id } = resp.data as { job_id: string };
+  const deadline = Date.now() + 10 * 60_000; // 10 min ceiling
+  for (;;) {
+    const { data: job } = await api.get<IngestJobStatus>(`/ingest/jobs/${job_id}`);
+    if (job.status === "done") {
+      return {
+        bank: job.bank ?? "",
+        statement_month: job.statement_month ?? "",
+        transactions_count: job.transactions_count ?? 0,
+        gold_views: [],
+        duplicate: job.duplicate,
+      };
+    }
+    if (job.status === "error") {
+      throw new Error(job.error || "Ingestion failed");
+    }
+    if (Date.now() > deadline) {
+      throw new Error("Ingestion is taking longer than expected — check back shortly.");
+    }
+    await sleep(1500);
+  }
 }
 
 export async function fetchUploads(): Promise<UploadEntry[]> {

@@ -75,6 +75,19 @@ class AzureStorageClient:
         logger.info(f"Uploaded DataFrame to {layer.upper()}: {blob_path}")
         return blob_path
 
+    @retry_azure
+    def upload_bytes(self, blob_path: str, data: bytes) -> str:
+        """
+        Upload raw bytes to an arbitrary blob path (used for async-ingestion
+        staging, e.g. inbox/<user>/<job>.pdf). Returns the blob path.
+        """
+        blob_client = self.client.get_blob_client(
+            container=CONTAINER_NAME, blob=blob_path
+        )
+        blob_client.upload_blob(data, overwrite=True)
+        logger.info(f"Uploaded bytes to: {blob_path}")
+        return blob_path
+
     # ------------------------------------------------------------------ #
     #  DOWNLOAD                                                            #
     # ------------------------------------------------------------------ #
@@ -86,6 +99,17 @@ class AzureStorageClient:
             container=CONTAINER_NAME, blob=blob_path
         )
         return blob_client.download_blob().readall()
+
+    def download_to_file(self, blob_path: str, local_path: str) -> str:
+        """Download a blob to a local file path (used by the ingest worker).
+
+        Delegates to the already-@retry_azure download_blob_as_bytes, then writes
+        the bytes locally (a non-network op that needs no retry).
+        """
+        data = self.download_blob_as_bytes(blob_path)
+        with open(local_path, "wb") as f:
+            f.write(data)
+        return local_path
 
     def download_gold_to_local(self, local_dir: str = "./data/gold") -> list:
         """

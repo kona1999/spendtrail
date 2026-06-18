@@ -34,4 +34,8 @@ anthropic>=0.40
 voyageai>=0.3
 ccxt>=4.3
 stripe>=10.0
+# Redis powers the Gold cache (api/cache.py) and the async-ingestion queue
+# (pipeline/queue.py). rq pulls redis transitively, but pin both explicitly.
+redis>=5.0
+rq>=1.16
 plaid-python>=9.0.0

@@ -56,3 +56,6 @@ web/public/design_preview.html
 # Claude Code local state (keep launch.json, ignore the rest)
 .claude/settings.local.json
 .claude/sessions/
+
+# Claude Code skills (plugin tooling — keep local, do not commit)
+.claude/skills/
