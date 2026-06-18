@@ -18,12 +18,14 @@ import sys
 
 from core.logging import configure_logging, get_logger
 from core.sentry import init_sentry
+from core.tracing import init_tracing
 from pipeline.queue import QUEUE_NAME
 
 
 def main() -> None:
     configure_logging()
     init_sentry(component="worker")
+    init_tracing(service_name="spendtrail-worker")
     log = get_logger("spendtrail.worker")
 
     redis_url = os.getenv("REDIS_URL", "")

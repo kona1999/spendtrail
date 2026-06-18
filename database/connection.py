@@ -68,6 +68,11 @@ def _get_engine():
     return _engine
 
 
+def get_engine():
+    """Public accessor for the shared SQLAlchemy engine (e.g. OTel instrumentation)."""
+    return _get_engine()
+
+
 def set_user_context(conn, user_id: str) -> None:
     """SET LOCAL app.user_id so RLS policies can filter by the active user."""
     conn.execute(text("SET LOCAL app.user_id = :uid"), {"uid": str(user_id)})

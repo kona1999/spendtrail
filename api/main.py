@@ -33,6 +33,7 @@ from fastapi.staticfiles import StaticFiles
 
 from api.middleware import (
     HTTPSRedirectIfEnabledMiddleware,
+    RateLimitMiddleware,
     RequestContextMiddleware,
     SecurityHeadersMiddleware,
 )
@@ -45,6 +46,7 @@ from api.routes import (
 from api.errors import register_exception_handlers
 from core.logging import configure_logging, get_logger
 from core.sentry import init_sentry
+from core.tracing import init_tracing
 
 
 configure_logging()
@@ -87,6 +89,9 @@ app.add_middleware(
 app.add_middleware(RequestContextMiddleware)
 app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(HTTPSRedirectIfEnabledMiddleware)
+# Outermost (added last) so abusive traffic is rejected before any work. No-op
+# when RATE_LIMIT_PER_MIN=0 or Redis is unavailable (fails open).
+app.add_middleware(RateLimitMiddleware)
 
 register_exception_handlers(app)
 
@@ -122,6 +127,9 @@ _routers = [
 
 for _router in _routers:
     app.include_router(_router, prefix=_API_PREFIX)
+
+# OpenTelemetry tracing — no-op unless OTEL_EXPORTER_OTLP_ENDPOINT / OTEL_CONSOLE set.
+init_tracing(app, service_name="spendtrail-api")
 
 
 @app.get(f"{_API_PREFIX}/health", tags=["meta"])

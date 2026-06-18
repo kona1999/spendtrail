@@ -9,7 +9,7 @@ import uuid
 
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
-from starlette.responses import RedirectResponse, Response
+from starlette.responses import JSONResponse, RedirectResponse, Response
 from structlog.contextvars import bind_contextvars, clear_contextvars
 
 from core.logging import get_logger
@@ -89,6 +89,51 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
             "geolocation=(), microphone=(), camera=()",
         )
         return response
+
+
+class RateLimitMiddleware(BaseHTTPMiddleware):
+    """
+    Global per-client-IP fixed-window rate limit (Phase 2) — a backstop behind a
+    real edge WAF (Azure Front Door; see docs/EDGE_AND_OBSERVABILITY.md).
+
+    Disabled when RATE_LIMIT_PER_MIN=0. Exempts health checks and CORS preflight
+    (OPTIONS). Fails open when Redis is unavailable (see api/ratelimit.allow).
+    Client key = first X-Forwarded-For hop (Azure terminates TLS upstream) else the
+    socket peer.
+    """
+
+    EXEMPT_PATHS = {"/health", "/api/health"}
+
+    def __init__(self, app):
+        super().__init__(app)
+        self.limit = int(os.getenv("RATE_LIMIT_PER_MIN", "120"))
+        self.window = 60
+
+    async def dispatch(self, request: Request, call_next):
+        if (
+            self.limit <= 0
+            or request.method == "OPTIONS"
+            or request.url.path in self.EXEMPT_PATHS
+        ):
+            return await call_next(request)
+
+        from api.ratelimit import allow
+
+        ok, retry_after = allow(self._client_key(request), self.limit, self.window)
+        if not ok:
+            return JSONResponse(
+                status_code=429,
+                content={"error": {"code": "rate_limited", "message": "Too many requests — slow down."}},
+                headers={"Retry-After": str(retry_after)},
+            )
+        return await call_next(request)
+
+    @staticmethod
+    def _client_key(request: Request) -> str:
+        xff = request.headers.get("x-forwarded-for", "")
+        if xff:
+            return xff.split(",")[0].strip()
+        return request.client.host if request.client else "unknown"
 
 
 class HTTPSRedirectIfEnabledMiddleware(BaseHTTPMiddleware):
