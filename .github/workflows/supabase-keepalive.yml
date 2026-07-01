@@ -1,0 +1,62 @@
+name: supabase-keepalive
+
+# Keeps the free-tier Supabase auth project from auto-pausing.
+#
+# Free-tier Supabase projects pause after ~7 days with no activity, which
+# deprovisions the instance and takes down ALL login/signup/authed API calls
+# (the Azure site shell still serves, so the outage is silent). A paused
+# project shows up as NXDOMAIN → Cloudflare 521 → 401 as it later restores.
+#
+# This job makes a lightweight authenticated request to the Supabase API once a
+# day. That request counts as project activity and keeps the instance awake. It
+# holds NO database or service-role secret — only the *public* anon key that is
+# already baked into the React bundle, so there is nothing sensitive here.
+#
+# Required GitHub Secrets (Settings → Secrets → Actions) — reuse the two the
+# deploy workflow already sets:
+#   VITE_SUPABASE_URL       e.g. https://dphzfkahiromuhvbcdji.supabase.co  (no trailing slash)
+#   VITE_SUPABASE_ANON_KEY  the public anon/publishable key
+
+on:
+  schedule:
+    # 06:17 UTC daily. Daily (well under the ~7-day pause window) so a single
+    # skipped run — e.g. a GitHub Actions outage — can never let it lapse.
+    # Off-round minute per GitHub's guidance to avoid top-of-hour congestion.
+    - cron: "17 6 * * *"
+  workflow_dispatch: {}      # allow a manual "Run workflow" ping
+
+concurrency:
+  group: supabase-keepalive
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    name: Ping Supabase to keep it awake
+    runs-on: ubuntu-latest
+    steps:
+      - name: GET auth + REST endpoints
+        env:
+          SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SUPABASE_URL:-}" ] || [ -z "${SUPABASE_ANON_KEY:-}" ]; then
+            echo "::error::VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY secrets must be set."
+            exit 1
+          fi
+          base="${SUPABASE_URL%/}"
+
+          # Hit two subsystems so both GoTrue and PostgREST (→ the DB) see
+          # traffic. --fail-with-body makes a non-2xx print the body and fail
+          # the job, so a genuinely-down project turns the run red (an alert).
+          for path in "/auth/v1/health" "/rest/v1/"; do
+            url="${base}${path}"
+            echo "Pinging ${url}"
+            code="$(curl --fail-with-body -sS -o /dev/null -w '%{http_code}' \
+                      --max-time 30 \
+                      -H "apikey: ${SUPABASE_ANON_KEY}" \
+                      -H "Authorization: Bearer ${SUPABASE_ANON_KEY}" \
+                      "$url")"
+            echo "  -> HTTP ${code}"
+          done
+          echo "Supabase keep-alive ping OK."
