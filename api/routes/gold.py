@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, Query, status
 from api import cache as gold_cache
 from api.deps.auth import current_user_id
 from api.errors import APIError
-from database.connection import get_conn
+from database.connection import get_read_conn
 from database.repos import transaction_repo
 
 
@@ -69,7 +69,7 @@ def get_view(
     # Cache-aside: try Redis first (full unfiltered records), fall through to DB.
     rows = gold_cache.get_gold(user_id, view)
     if rows is None:
-        with get_conn(user_id) as conn:
+        with get_read_conn(user_id) as conn:
             df = fetcher(conn)
         rows = _df_to_records(df)
         gold_cache.set_gold(user_id, view, rows)

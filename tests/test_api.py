@@ -122,7 +122,7 @@ def test_unknown_view(client):
     assert r.json()["error"]["code"] == "unknown_view"
 
 
-@patch("api.routes.gold.get_conn")
+@patch("api.routes.gold.get_read_conn")
 def test_get_view_with_month_filter(mock_conn, client):
     from api.routes import gold as gold_route
     mock_conn.return_value.__enter__.return_value = object()

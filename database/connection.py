@@ -27,6 +27,7 @@ load_dotenv()
 logger = logging.getLogger(__name__)
 
 _engine = None
+_read_engine = None
 
 _ACCEPTABLE_SSLMODES = {"require", "verify-ca", "verify-full"}
 _LOCALHOST_HOSTS = {"localhost", "127.0.0.1", "::1", ""}
@@ -73,6 +74,27 @@ def get_engine():
     return _get_engine()
 
 
+def _get_read_engine():
+    """
+    Return the read-replica engine, or the primary engine when no replica is
+    configured. Set AZURE_POSTGRES_REPLICA_URL (with sslmode=require) to route the
+    Gold read path at a replica; unset → full fallback to the primary.
+    """
+    global _read_engine
+    url = os.getenv("AZURE_POSTGRES_REPLICA_URL")
+    if not url:
+        return _get_engine()
+    if _read_engine is None:
+        _assert_ssl_enforced(url)
+        _read_engine = create_engine(
+            url,
+            pool_size=5,
+            max_overflow=10,
+            pool_pre_ping=True,
+        )
+    return _read_engine
+
+
 def set_user_context(conn, user_id: str) -> None:
     """SET LOCAL app.user_id so RLS policies can filter by the active user."""
     conn.execute(text("SET LOCAL app.user_id = :uid"), {"uid": str(user_id)})
@@ -85,6 +107,22 @@ def get_conn(user_id: str | None = None):
     Sets the RLS user context when user_id is provided.
     """
     with _get_engine().begin() as conn:
+        if user_id and user_id != "default":
+            set_user_context(conn, user_id)
+        yield conn
+
+
+@contextmanager
+def get_read_conn(user_id: str | None = None):
+    """
+    Yield a read-only connection for analytics reads (the Gold read path).
+
+    Uses the read replica when AZURE_POSTGRES_REPLICA_URL is set, else the primary
+    (full fallback). Sets the RLS user context so policies scope by user on the
+    replica exactly as on the primary. No writes occur here; the read-only commit
+    on a replica is a no-op.
+    """
+    with _get_read_engine().begin() as conn:
         if user_id and user_id != "default":
             set_user_context(conn, user_id)
         yield conn

@@ -143,8 +143,8 @@ def test_gold_route_populates_cache_on_miss(client):
     cache_mod._client = mock_redis
 
     # _VIEWS captures function references at module import time, so patch the
-    # dict itself, and stub get_conn at its import site inside the gold module.
-    with patch("api.routes.gold.get_conn") as mock_conn:
+    # dict itself, and stub the read connection at its import site in the gold module.
+    with patch("api.routes.gold.get_read_conn") as mock_conn:
         mock_conn.return_value.__enter__ = lambda s, *a: MagicMock()
         mock_conn.return_value.__exit__ = lambda s, *a: None
         with patch.dict("api.routes.gold._VIEWS", {"monthly_summary": lambda conn: _FAKE_DF}):

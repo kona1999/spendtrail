@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
 from api.deps.auth import current_user_id
-from database.connection import get_conn
+from database.connection import get_read_conn
 from database.repos import account_repo, debt_repo, goal_repo, transaction_repo
 from pipeline import analytics, health_score, net_worth
 from pipeline.manual_transactions import get_manual_income
@@ -33,7 +33,7 @@ def fifty_thirty_twenty(
     months: list[str] | None = Query(None, description="Optional year_month filter"),
     user_id: str = Depends(current_user_id),
 ) -> FiftyThirtyTwentyResponse:
-    with get_conn(user_id) as conn:
+    with get_read_conn(user_id) as conn:
         monthly_summary = transaction_repo.get_monthly_summary(conn)
         income_summary = transaction_repo.get_income_summary(conn)
 
@@ -69,7 +69,7 @@ def health_score_endpoint(
     user_id: str = Depends(current_user_id),
 ) -> HealthScoreResponse:
     """Composite financial health score over the last `n_months`."""
-    with get_conn(user_id) as conn:
+    with get_read_conn(user_id) as conn:
         monthly_summary = transaction_repo.get_monthly_summary(conn)
         monthly_totals = transaction_repo.get_monthly_totals(conn)
         all_transactions = transaction_repo.get_all_transactions(conn)
