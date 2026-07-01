@@ -1,7 +1,7 @@
 # SpendTrail — Project Task Board
 > Auto-loaded by Claude Code via CLAUDE.md.
 > Update checkboxes as tasks complete. Format: `- [x]` = done, `- [ ]` = pending.
-> Last updated: 2026-06-10
+> Last updated: 2026-07-01
 
 ---
 
@@ -16,8 +16,9 @@
 | Sprint 5 | 8     | 8    | 0         |
 | Sprint 6 | 16    | 16   | 0         |
 | Sprint 7 | 13    | 13   | 0         |
+| Sprint 8 | 3     | 3    | 0         |
 | Backlog  | 1     | 0    | 1         |
-| **Total**| **79**| **70**| **9**     |
+| **Total**| **82**| **81**| **1**     |
 
 ---
 
@@ -357,6 +358,28 @@
 - [x] `I013` · **[Low]** · International bank connector — India AA / Salt Edge
   - _Problem: Plaid covers US/CA/UK only. HDFC, ICICI, SBI users are stuck on PDF upload indefinitely. India is a large market and SpendTrail already has parsers for all three banks._
   - _Build: (1) **Salt Edge** (EU/UK/global): `pipeline/connectors/salt_edge.py` (`@register` `salt_edge`). OAuth2 flow — `POST /salt_edge/link` (create customer + connection, return consent URL), `POST /salt_edge/callback` (connection activated webhook). `sync()` calls Salt Edge `/transactions` API → `CanonicalTransaction`. Multi-currency: store raw `currency_code` + `amount_original` on transactions (migration). (2) **India Account Aggregator** (Fi / Perfios / Finvu): `pipeline/connectors/india_aa.py` (`@register` `india_aa`). AA consent flow (Consent Artifact → FIP fetch). Covers HDFC, ICICI, SBI, Axis, Kotak natively. Maps AA `fiSchema` transaction format → `CanonicalTransaction`. (3) Both connectors follow BaseConnector ABC — framework, sync_service, and ConnectionsTab UI work unchanged. (4) `ConnectionsTab.tsx`: bank search/filter by region (US, UK/EU, India). (5) Multi-currency Gold layer: normalize all amounts to user's base currency using daily FX rates (`exchangerate.host` free API, cached daily). Tests: connector contract (CanonicalTransaction shape), FX normalization, AA consent flow mock._
+
+---
+
+## 🟣 SPRINT 8 — Scaling & Reliability
+> Primary goal: take SpendTrail from a single-process, single-DB deploy to something that
+> stays responsive under load — async work off the request path, visibility into what's slow,
+> and read traffic split off the primary DB. All three phases are opt-in / graceful: with the
+> new infra unconfigured (no worker, no OTel exporter, no replica) the app behaves exactly as
+> the pre-Sprint-8 deploy.
+> Build in phase order: S001 (async ingest) → S002 (observability + edge) → S003 (read replica).
+
+- [x] `S001` · **[High]** · Async ingestion worker — RQ on Redis *(Phase 1)*
+  - _Problem: PDF ingest ran inline in the request — a multi-statement upload blocked the worker and could time out at the edge. Parsing/enrichment belongs off the request path._
+  - _Build: migration `029_ingest_jobs.sql` + `ingest_job_repo` (job rows: queued/started/finished/failed + result). `pipeline/queue.py` (RQ enqueue on Redis), `pipeline/ingest_worker.py` (the actual parse→Bronze→Silver→Gold job), `pipeline/worker.py` (RQ worker entrypoint). `api/routes/ingest.py`: upload now enqueues and returns a job id; **graceful fallback to synchronous ingest when Redis/RQ is unconfigured** (`tests/test_ingest_sync_fallback.py`). `docker-compose.yml` gains a `worker` service; `storage/azure_client.py` helper for the worker; `web/src/lib/api.ts` polls job status. `requirements-prod.txt` += rq/redis. Docs: `docs/ASYNC_INGESTION.md`. Tests: async route, job repo, worker, sync fallback. **Deployed** (commit `78f16d9`)._
+
+- [x] `S002` · **[High]** · OpenTelemetry tracing + global rate limiting *(Phase 2)*
+  - _Problem: no request-level visibility into what's slow (DB vs LLM vs parse), and no edge protection — any client could hammer the API. Needed before splitting DB read traffic (S003) so the replica's effect is observable._
+  - _Build: `core/tracing.py` (OTel setup — auto-instruments FastAPI + SQLAlchemy + httpx; **no-op when no OTLP exporter endpoint is set**). `api/middleware.py` trace context + `api/ratelimit.py` global limiter, wired in `api/main.py`; `database/connection.py` + `pipeline/worker.py` instrumented. `requirements[-prod].txt` += opentelemetry packages. Docs: `docs/EDGE_AND_OBSERVABILITY.md`. Tests: `test_tracing.py`, `test_ratelimit.py`. **Deployed** (commit `2fda980`)._
+
+- [x] `S003` · **[High]** · Read replica for the Gold read path *(Phase 3)*
+  - _Problem: heavy read-only analytics queries (Gold dashboard reads, 50/30/20, health score) compete with OLTP writes on the primary. Route them to a read replica instead._
+  - _Build: `database/connection.py` — `_get_read_engine()` + `get_read_conn()`, opt-in via `AZURE_POSTGRES_REPLICA_URL` (sslmode enforced); **unset → full fallback to the primary engine**. `get_read_conn` still `SET LOCAL app.user_id` so RLS scoping is identical on the replica. `api/routes/gold.py` + `api/routes/analytics.py` read paths switched to `get_read_conn`; writes/ingest untouched; Redis cache-aside layer unchanged. Docs: `docs/READ_REPLICA.md` (provisioning + replication-lag/consistency notes). Tests: `test_read_replica.py` (fallback + RLS context) + patch-target updates in gold/cache/pentest tests. **Deployed** (commit `d108ef1`) — replica itself not yet provisioned, so reads currently serve from the primary until `AZURE_POSTGRES_REPLICA_URL` is set._
 
 ---
 
