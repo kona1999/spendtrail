@@ -47,16 +47,26 @@ jobs:
           base="${SUPABASE_URL%/}"
 
           # Hit two subsystems so both GoTrue and PostgREST (→ the DB) see
-          # traffic. --fail-with-body makes a non-2xx print the body and fail
-          # the job, so a genuinely-down project turns the run red (an alert).
+          # traffic. What keeps the project awake is the origin *processing* a
+          # request, so ANY HTTP response counts as success — including a 401
+          # (e.g. /rest/v1/ root rejects the anon role, but only after the live
+          # origin handled it). We fail the job (turning the run red as an
+          # alert) only when the origin is genuinely down: a connection/DNS
+          # failure (paused → NXDOMAIN) or a 5xx / Cloudflare 521 (origin unreachable).
           for path in "/auth/v1/health" "/rest/v1/"; do
             url="${base}${path}"
             echo "Pinging ${url}"
-            code="$(curl --fail-with-body -sS -o /dev/null -w '%{http_code}' \
-                      --max-time 30 \
-                      -H "apikey: ${SUPABASE_ANON_KEY}" \
-                      -H "Authorization: Bearer ${SUPABASE_ANON_KEY}" \
-                      "$url")"
+            if ! code="$(curl -sS -o /dev/null -w '%{http_code}' \
+                          --max-time 30 \
+                          -H "apikey: ${SUPABASE_ANON_KEY}" \
+                          -H "Authorization: Bearer ${SUPABASE_ANON_KEY}" \
+                          "$url")"; then
+              echo "::error::Could not reach ${url} (connection/DNS failure — project likely paused)."
+              exit 1
+            fi
             echo "  -> HTTP ${code}"
+            case "$code" in
+              000|5*) echo "::error::${url} returned ${code} — origin down (paused or still booting)."; exit 1 ;;
+            esac
           done
-          echo "Supabase keep-alive ping OK."
+          echo "Supabase keep-alive ping OK — origin is awake."
