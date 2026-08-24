@@ -1,119 +1,179 @@
 # SpendTrail
 
-Personal finance dashboard built around the Medallion architecture
-(Bronze → Silver → Gold) on Azure Postgres. Ingest bank statement PDFs,
-mask PII at the Silver layer, surface analytics through both a Streamlit
-dashboard and a React SPA, all on top of a single FastAPI service.
+[![CI](https://github.com/kona1999/spendtrail/actions/workflows/test.yml/badge.svg)](https://github.com/kona1999/spendtrail/actions/workflows/test.yml)
+[![Deploy](https://github.com/kona1999/spendtrail/actions/workflows/deploy.yml/badge.svg)](https://github.com/kona1999/spendtrail/actions/workflows/deploy.yml)
 
-## What's in the box
+A personal finance platform that turns raw bank statement PDFs (and live bank/crypto
+connections) into a full analytics dashboard — budgets, 50/30/20 breakdowns, recurring
+subscription detection, debt payoff plans, cash-flow forecasting, and a financial health
+score — built on a Medallion (Bronze → Silver → Gold) data architecture with per-user
+row-level security.
 
-- **`api/`** — FastAPI service: `/ingest`, `/gold`, `/budget`, `/accounts`,
-  `/alerts`, `/debts`, `/forecast`, `/subscriptions`, `/exports`,
-  `/analytics`, `/goals`. Supabase JWT auth, per-user RLS, structured
-  logging, Sentry.
-- **`web/`** — React 18 + TypeScript + Tailwind SPA. Consumes the FastAPI
-  layer; ports all 9 Streamlit dashboard tabs. The forward-looking client.
-- **`dashboard/`** — Original Streamlit dashboard. Still the primary UI for
-  PDF upload, manual entry, and home panels until those land in the React
-  port.
-- **`pipeline/`** — Pure pipeline modules (parsers, masker, analytics,
-  health score, forecaster, budget manager, recurring detector, exporter).
-- **`database/`** — SQLAlchemy repos + connection management with RLS.
-- **`config/`** — Category map, bank format configs, masking rules, default
-  budgets.
+Started as a Streamlit prototype; has since grown into a production FastAPI + React
+service running on Azure, with async ingestion, distributed tracing, a read replica for
+scaled reads, and encrypted-at-rest financial data end to end.
 
-## Supported banks
+## Why this exists
 
-Auto-detected from PDF content by `pipeline/detector.py`:
-American Express, Bank of America (checking/savings + credit card),
-Chase, Discover, Citi, Zolve, HDFC, ICICI, SBI.
+Most budgeting apps either lock you into a handful of supported banks or hand your data
+to a third party with no visibility into how it's handled. SpendTrail is the project I
+use to actually track my own spending across US and Indian bank accounts, while treating
+every design decision — PII masking, encryption, audit logging, RLS — as if it were
+handling someone else's money, not just mine.
+
+## Features
+
+**Ingestion & parsing**
+- PDF statement parsing for American Express, Bank of America (checking/savings + credit
+  card), Chase, Discover, Citi, Zolve, HDFC, ICICI, and SBI, with automatic bank
+  detection
+- Live connectors: Plaid (US/CA), Salt Edge (UK/EU), India Account Aggregator (India),
+  Splitwise, and crypto wallets/exchanges — behind a common connector framework
+- Async ingestion via an RQ/Redis job queue, with a synchronous fallback when Redis
+  isn't configured
+- Multi-currency support with daily FX-rate normalization to a base currency
+
+**Analytics**
+- 50/30/20 budget classification, custom budgets vs. actuals, financial health score
+- Recurring subscription / expense detection
+- Debt payoff planner and cash-flow forecasting
+- ML-based transaction categorization (TF-IDF + logistic regression) that learns from
+  user corrections
+- AI weekly spending digest emails and a natural-language "ask your data" query endpoint
+
+**Security & privacy**
+- PII masked at the Silver layer (account/card numbers reduced to last 4 digits)
+- Column-level encryption (Fernet) for sensitive fields, key managed via Azure Key Vault
+  with online key rotation
+- Postgres row-level security scoping every query by user, enforced at the DB layer
+- Append-only audit log, GDPR data export, configurable data-retention auto-purge,
+  suspicious-login email alerts, structured-log PII scrubbing
+
+**Scaling & reliability**
+- OpenTelemetry tracing across FastAPI, SQLAlchemy, and outbound HTTP calls
+- Global API rate limiting
+- Read replica support for the Gold analytics read path, with automatic fallback to
+  the primary
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph Ingest
+        PDF[Bank PDF] --> Bronze[(Bronze\nraw blob)]
+        Conn[Plaid / Salt Edge /\nIndia AA / Splitwise / Crypto] --> Bronze
+    end
+    Bronze --> Silver[(Silver\nparsed + PII-masked\nper statement)]
+    Silver --> Gold[(Gold\naggregated views)]
+    Gold --> API[FastAPI service\nRLS-scoped per user]
+    API --> React[React + TypeScript SPA]
+    API --> Streamlit[Streamlit dashboard\nlegacy UI]
+    Redis[(Redis / RQ)] -.async jobs.-> Bronze
+    Replica[(Postgres\nread replica)] -.reads.-> API
+    Primary[(Postgres\nprimary)] --> Replica
+    API --> Primary
+```
+
+- **Bronze** — raw PDFs / connector payloads, stored as-is (Azure Blob + local cache).
+- **Silver** — one parsed table per statement/sync, PII masked at write time.
+- **Gold** — materialized views aggregated from all Silver data, the only layer the
+  analytics endpoints read from.
+- **Per-user isolation** — every row is scoped by `user_id` via Postgres RLS; Supabase
+  auth UUIDs map to internal user rows on first login.
+
+## Tech stack
+
+| Layer | Technology |
+|---|---|
+| Backend API | FastAPI, SQLAlchemy, PostgreSQL (Azure), Supabase Auth (JWT) |
+| Frontend | React 18, TypeScript, Tailwind CSS, TanStack Query, Plotly.js |
+| Legacy UI | Streamlit (frozen — new UI work goes into React) |
+| Async / queue | Redis + RQ |
+| Observability | OpenTelemetry, structlog, Sentry |
+| Storage & secrets | Azure Blob Storage, Azure Key Vault |
+| ML / AI | scikit-learn (categorization), Anthropic + Voyage AI (digest & RAG query) |
+| Testing | pytest (backend), Playwright (E2E), `tsc --noEmit` (type checking) |
+| CI/CD | GitHub Actions |
+
+## Repository layout
+
+```
+finance-pipeline/
+├── api/            FastAPI service — routes, middleware, rate limiting, tracing
+├── web/             React + TypeScript SPA (the forward-looking client)
+├── dashboard/       Streamlit dashboard (legacy UI, frozen)
+├── pipeline/        Pure pipeline modules: parsers, masker, analytics, connectors,
+│                     health score, forecaster, budget manager, FX rates
+├── database/        SQLAlchemy repos + connection management (incl. read replica)
+├── storage/         Azure Blob Storage client
+├── config/          Category map, bank format configs, masking rules, default budgets
+├── docs/            Architecture notes, runbooks, ADRs
+└── tests/           pytest suite
+```
 
 ## Quick start
 
-### 1. Backend
+### Backend
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env   # fill in Supabase + Azure Postgres credentials
-```
-
-Run the FastAPI service:
-
-```bash
 uvicorn api.main:app --port 8000 --reload
 ```
 
-Run the Streamlit dashboard:
-
-```bash
-streamlit run dashboard/app.py
-```
-
-### 2. React frontend
+### React frontend
 
 ```bash
 cd web
 npm install
 cp .env.example .env   # set VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY
-npm run dev
+npm run dev             # http://localhost:5173, proxies /api to :8000
 ```
 
-The Vite dev server proxies `/api` to `http://localhost:8000`, so both the
-FastAPI service and the React app need to be running for the React UI to
-fetch data. Visit http://localhost:5173.
+### Legacy Streamlit dashboard
 
-## Environment
+```bash
+streamlit run dashboard/app.py   # http://localhost:8501
+```
 
-Required in `.env` at the repo root:
+### Docker Compose (API + worker + Postgres + Redis)
+
+```bash
+docker compose up
+```
+
+## Environment variables
 
 | Variable | Purpose |
 |---|---|
 | `SUPABASE_URL`, `SUPABASE_ANON_KEY` | Auth |
-| `SUPABASE_JWT_SECRET` *(optional)* | Local JWT verification (skips network hop) |
-| `AZURE_POSTGRES_URL` | Database connection string |
+| `AZURE_POSTGRES_URL` | Primary database connection string |
+| `AZURE_POSTGRES_REPLICA_URL` *(optional)* | Read replica for the Gold read path |
 | `AZURE_STORAGE_CONNECTION_STRING`, `AZURE_CONTAINER_NAME` | Blob storage for raw PDFs |
-| `APP_ENCRYPTION_KEY` | Fernet key for column-level encryption |
+| `REDIS_URL` *(optional)* | Async ingestion queue; falls back to sync when unset |
+| `APP_ENCRYPTION_KEY` | Fernet key for column-level encryption (via Azure Key Vault) |
 
-Required in `web/.env` for the React client:
+Full list, plus `web/.env` variables for the React client, in
+[`.env.example`](.env.example) and [`web/.env.example`](web/.env.example).
 
+## Testing
+
+```bash
+pytest                        # backend unit + integration tests
+cd web && npx tsc --noEmit    # React type-check
+cd web && npx playwright test # end-to-end tests
 ```
-VITE_SUPABASE_URL=https://<project>.supabase.co
-VITE_SUPABASE_ANON_KEY=...
-VITE_API_URL=/api
-```
 
-## Architecture notes
-
-- **Medallion data flow.** Raw PDFs land in Bronze (blob + local cache).
-  Parsers extract per-statement Silver tables with PII masked (last 4
-  digits retained). Silver rows aggregate into Gold materialized views
-  (`mv_monthly_summary`, `mv_monthly_totals`, `mv_income_summary`, etc.)
-  read by all analytics endpoints.
-- **Per-user isolation.** Postgres RLS scopes every row by `user_id`,
-  enforced at the DB layer. Supabase UUIDs map to internal `users.id` via
-  `supabase_id`; first API login auto-provisions the row.
-- **PII masking.** Account numbers and card numbers are masked at the
-  Silver write step. Configuration in `config/masking.yaml`.
-- **Pipeline modules are pure.** Analytics functions (`classify_503020`,
-  `compute_health_score`, `detect_recurring_expenses`, etc.) take Gold
-  DataFrames and return dicts — no I/O. They're called identically by
-  Streamlit and FastAPI.
+CI runs the backend suite and type-checks on every push — see the badge above.
 
 ## Project status
 
-The sprint board lives in [TASKS.md](TASKS.md). The full project context
-intended for AI assistants is in [CLAUDE.md](CLAUDE.md).
-
-## Tests
-
-```bash
-pytest                 # 96+ unit tests across masker, analytics,
-                       # health_score, categorizer, repos, routes
-cd web && npx tsc --noEmit   # type-check the React app
-```
+Actively developed. The full sprint board and task history live in
+[TASKS.md](TASKS.md); AI-assistant project context is in [CLAUDE.md](CLAUDE.md).
 
 ## License
 
-Private project. No license granted.
+Personal / portfolio project. Source is public for review, but no license is granted
+for reuse or redistribution.
