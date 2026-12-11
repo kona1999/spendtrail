@@ -128,7 +128,7 @@ finance-pipeline/
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements.txt -r requirements-test.txt -c constraints.txt
 cp .env.example .env   # fill in Supabase + Azure Postgres credentials
 uvicorn api.main:app --port 8000 --reload
 ```
@@ -178,6 +178,22 @@ cd web && npx playwright test # end-to-end tests
 ```
 
 CI runs the backend suite and type-checks on every push — see the badge above.
+
+### Dependency pins
+
+`requirements*.txt` list what the code needs; `constraints.txt` pins every
+package (including transitive ones) to the versions CI and the Docker image
+actually install, so a new upstream major release can't break the build on its
+own. To add or upgrade a dependency, edit `requirements*.txt`, then regenerate
+the pins from a clean venv and run the tests:
+
+```bash
+python3.11 -m venv /tmp/lock && /tmp/lock/bin/pip install -r requirements.txt -r requirements-test.txt
+/tmp/lock/bin/pip freeze > /tmp/pins.txt   # paste below the header in constraints.txt
+```
+
+To bump a single package, edit just its line in `constraints.txt` and reinstall
+with `-c constraints.txt`; pip stops with an error if the new pin conflicts.
 
 ## Project status
 

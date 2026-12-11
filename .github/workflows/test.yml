@@ -53,11 +53,14 @@ jobs:
           cache-dependency-path: |
             requirements.txt
             requirements-test.txt
+            constraints.txt
 
       - name: Install dependencies
+        # constraints.txt pins every package (incl. transitive) to known-good
+        # versions so a new upstream major can't silently change CI.
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt -r requirements-test.txt
+          pip install -r requirements.txt -r requirements-test.txt -c constraints.txt
 
       - name: Apply database migrations
         run: python -m database.migrate

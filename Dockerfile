@@ -38,9 +38,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /app
 
 # Install Python deps (backend-only subset — no Streamlit/Plotly; see
-# requirements-prod.txt). Layer-cached unless that file changes.
-COPY requirements-prod.txt ./
-RUN pip install --no-cache-dir -r requirements-prod.txt
+# requirements-prod.txt), pinned to the same known-good versions as CI via
+# constraints.txt. Layer-cached unless either file changes.
+COPY requirements-prod.txt constraints.txt ./
+RUN pip install --no-cache-dir -r requirements-prod.txt -c constraints.txt
 
 # Copy application code
 COPY api/        ./api/

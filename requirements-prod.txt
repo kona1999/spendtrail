@@ -6,6 +6,9 @@
 #
 # requirements.txt remains the full set for local Streamlit dev. Keep these two
 # in sync when adding/removing backend packages.
+#
+# Versions are pinned by constraints.txt (install with `-c constraints.txt`);
+# the floors/caps here only state what the code needs. See README › Testing.
 pdfplumber==0.11.0
 pandas==2.2.2
 azure-storage-blob==12.19.1

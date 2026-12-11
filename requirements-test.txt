@@ -2,3 +2,4 @@
 # httpx, sqlalchemy, psycopg2-binary, and cryptography already live in
 # requirements.txt, so they are intentionally not repeated here.
 pytest>=8.0
+pytest-timeout>=2.3
