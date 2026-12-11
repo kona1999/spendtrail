@@ -192,6 +192,9 @@ python3.11 -m venv /tmp/lock && /tmp/lock/bin/pip install -r requirements.txt -r
 /tmp/lock/bin/pip freeze > /tmp/pins.txt   # paste below the header in constraints.txt
 ```
 
+On a Mac, keep the Linux-only `greenlet` and `watchdog` pins (a macOS freeze
+omits them; the header of `constraints.txt` explains).
+
 To bump a single package, edit just its line in `constraints.txt` and reinstall
 with `-c constraints.txt`; pip stops with an error if the new pin conflicts.
 
