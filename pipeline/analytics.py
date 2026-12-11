@@ -11,22 +11,34 @@ from datetime import date, datetime, timedelta
 import numpy as np
 import pandas as pd
 
+from pipeline.category_taxonomy import canonical
+
 # ── Category → 50/30/20 bucket mapping ──────────────────────────────── #
+# Keys are the canonical categories from config/categories.yaml; legacy names
+# (Utilities, Groceries, Finance, ...) are folded in via category_taxonomy first.
+# Anything unmapped falls back to "Wants".
 BUCKET_MAP: dict[str, str] = {
-    "Food":         "Needs",
-    "Groceries":    "Needs",
-    "Utilities":    "Needs",
-    "Health":       "Needs",
-    "Finance":      "Needs",
-    "Shopping":     "Wants",
-    "Travel":       "Wants",
-    "Entertainment":"Wants",
-    "Laundry":      "Wants",
-    "Misc":         "Wants",
-    "Refund/Credit":"Wants",   # treated as negative spend; handled by caller
+    # Needs — essentials and obligations
+    "Housing & Bills":  "Needs",
+    "Food":             "Needs",
+    "Transport":        "Needs",
+    "Health":           "Needs",
+    "Education":        "Needs",
+    "Family / Kids":    "Needs",
+    "Pets":             "Needs",
+    "Fees & Taxes":     "Needs",
+    # Wants — discretionary
+    "Shopping":         "Wants",
+    "Subscriptions":    "Wants",
+    "Entertainment":    "Wants",
+    "Travel":           "Wants",
+    "Charity & Gifts":  "Wants",
+    "Misc":             "Wants",
+    "Refund/Credit":    "Wants",   # treated as negative spend; handled by caller
 }
 
 BUCKET_TARGETS = {"Needs": 50.0, "Wants": 30.0, "Savings": 20.0}
+
 
 
 # ------------------------------------------------------------------ #
@@ -145,7 +157,7 @@ def classify_503020(
 
     buckets: dict[str, float] = {"Needs": 0.0, "Wants": 0.0}
     for cat, amt in cat_totals.items():
-        bucket = BUCKET_MAP.get(cat, "Wants")
+        bucket = BUCKET_MAP.get(canonical(cat), "Wants")
         if bucket in buckets:
             buckets[bucket] = buckets.get(bucket, 0.0) + float(amt)
 

@@ -12,6 +12,7 @@ import pandas as pd
 
 from database.connection import get_conn
 from database.repos import budget_repo, transaction_repo
+from pipeline.category_taxonomy import canonicalize
 
 ALL_CATEGORIES = budget_repo.ALL_CATEGORIES
 
@@ -55,7 +56,7 @@ def apply_rollover(user_id: str, month: str | None = None) -> dict:
     with get_conn(user_id) as conn:
         monthly_limits  = budget_repo.get_budgets(conn, user_id)
         rollover_data   = budget_repo.get_rollover_data(conn, user_id)
-        monthly_summary = transaction_repo.get_monthly_summary(conn)
+        monthly_summary = canonicalize(transaction_repo.get_monthly_summary(conn))
 
     # Actuals for the prior closed month
     prior_actuals: dict[str, float] = {}
@@ -101,6 +102,8 @@ def compute_budget_vs_actual(
         with get_conn(user_id) as conn:
             rollover_data = budget_repo.get_rollover_data(conn, user_id)
 
+    # Fold legacy category names (Plaid/Splitwise/manual) into the canonical taxonomy.
+    monthly_summary = canonicalize(monthly_summary)
     n_months = max(len(selected_months), 1)
 
     if monthly_summary.empty:
@@ -120,7 +123,7 @@ def compute_budget_vs_actual(
         rd              = rollover_data.get(cat, {})
         rollover_en     = bool(rd.get("rollover_enabled", False))
         rollover_amt    = float(rd.get("rollover_amount", 0.0))
-        base_budget     = budgets[cat] * n_months
+        base_budget     = float(budgets.get(cat, 0.0)) * n_months
         # Rollover is a one-time carry — don't multiply by n_months
         effective_budget = base_budget + (rollover_amt if rollover_en else 0.0)
         actual           = actuals[cat]

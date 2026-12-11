@@ -5,11 +5,15 @@ import { useGold } from "../hooks/useGold";
 import { fmtMoney, getCurrencySymbol } from "../lib/format";
 import { fetchSplits, replaceSplits, SplitInput, patchCategory } from "../lib/api";
 
-const ALL_CATEGORIES = [
-  "Food", "Travel", "Shopping", "Entertainment",
-  "Health", "Utilities", "Finance", "Misc",
-  "Income", "Investment", "Savings", "Transfer",
+// Canonical expense categories — keep in sync with config/categories.yaml
+// (pipeline/category_taxonomy.py reads the same list on the backend).
+const EXPENSE_CATEGORIES = [
+  "Housing & Bills", "Food", "Transport", "Shopping", "Health", "Subscriptions",
+  "Entertainment", "Education", "Travel", "Family / Kids", "Pets",
+  "Charity & Gifts", "Fees & Taxes", "Misc",
 ];
+
+const ALL_CATEGORIES = [...EXPENSE_CATEGORIES, "Income", "Financial Movement"];
 
 type Row = {
   id: string;
@@ -25,10 +29,7 @@ type Row = {
   is_split: boolean;
 };
 
-const SPLIT_CATEGORIES = [
-  "Food", "Travel", "Shopping", "Entertainment",
-  "Health", "Utilities", "Finance", "Misc",
-];
+const SPLIT_CATEGORIES = EXPENSE_CATEGORIES;
 
 const PAGE_SIZE = 100;
 

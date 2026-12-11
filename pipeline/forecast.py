@@ -41,6 +41,7 @@ import pandas as pd
 
 from database.connection import get_conn
 from database.repos import budget_repo, transaction_repo
+from pipeline.category_taxonomy import canonicalize
 
 
 # Two-component weights (< 12 months history)
@@ -214,6 +215,8 @@ def forecast_month_end(
         with get_conn(user_id) as conn:
             budgets = budget_repo.get_budgets(conn, user_id)
     budgets = budgets or {}
+    if monthly_summary is not None:
+        monthly_summary = canonicalize(monthly_summary)
 
     # Pool of categories to forecast: budgets + anything that's actually in the data
     all_cats: set[str] = set(budgets.keys())

@@ -7,10 +7,27 @@ import uuid
 
 from sqlalchemy import text
 
-ALL_CATEGORIES = [
-    "Food", "Travel", "Shopping", "Entertainment",
-    "Health", "Utilities", "Finance", "Misc",
-]
+from pipeline.category_taxonomy import canonical, expense_categories
+
+# Budgetable categories = the canonical expense taxonomy (config/categories.yaml).
+# Rows saved under a legacy name (e.g. "Utilities") are folded into their
+# canonical category on read; an explicit canonical row wins over a legacy one.
+ALL_CATEGORIES = expense_categories()
+
+
+def _fold_rows(rows, value_of, default_factory):
+    result = {cat: default_factory() for cat in ALL_CATEGORIES}
+    explicit: set[str] = set()
+    for r in rows:
+        cat = canonical(r.category)
+        if cat not in result:
+            continue
+        if r.category == cat:
+            result[cat] = value_of(r)
+            explicit.add(cat)
+        elif cat not in explicit:
+            result[cat] = value_of(r)
+    return result
 
 
 def get_budgets(conn, user_id: str) -> dict:
@@ -23,11 +40,7 @@ def get_budgets(conn, user_id: str) -> dict:
         ),
         {"uid": user_id},
     ).fetchall()
-    result = {cat: 0.0 for cat in ALL_CATEGORIES}
-    for r in rows:
-        if r.category in result:
-            result[r.category] = float(r.monthly_limit)
-    return result
+    return _fold_rows(rows, lambda r: float(r.monthly_limit), float)
 
 
 def get_rollover_data(conn, user_id: str) -> dict:
@@ -39,15 +52,14 @@ def get_rollover_data(conn, user_id: str) -> dict:
         ),
         {"uid": user_id},
     ).fetchall()
-    result = {cat: {"rollover_enabled": False, "rollover_amount": 0.0}
-              for cat in ALL_CATEGORIES}
-    for r in rows:
-        if r.category in result:
-            result[r.category] = {
-                "rollover_enabled": bool(r.rollover_enabled),
-                "rollover_amount":  float(r.rollover_amount),
-            }
-    return result
+    return _fold_rows(
+        rows,
+        lambda r: {
+            "rollover_enabled": bool(r.rollover_enabled),
+            "rollover_amount":  float(r.rollover_amount),
+        },
+        lambda: {"rollover_enabled": False, "rollover_amount": 0.0},
+    )
 
 
 def set_rollover_enabled(conn, user_id: str, category: str, enabled: bool) -> None:

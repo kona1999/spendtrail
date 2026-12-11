@@ -14,10 +14,10 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 from database.connection import get_conn
 from database.repos import goal_repo
 
-ALL_CATEGORIES = [
-    "Food", "Travel", "Shopping", "Entertainment",
-    "Health", "Utilities", "Finance", "Misc",
-]
+from pipeline.category_taxonomy import canonical, expense_categories
+
+# Spending-limit goals use the same canonical taxonomy as budgets.
+ALL_CATEGORIES = expense_categories()
 
 TIMEFRAME_OPTIONS = {
     "1 Month": 1,
@@ -135,7 +135,7 @@ def compute_goal_progress(goal: dict, transactions_df: pd.DataFrame) -> dict:
         df = transactions_df.copy()
         df["_date"] = pd.to_datetime(df["date"], errors="coerce").dt.date
         mask = (
-            (df["category"] == goal["category"]) &
+            (df["category"].map(canonical) == canonical(goal["category"])) &
             (df["_date"] >= start) &
             (df["_date"] <= end)
         )
