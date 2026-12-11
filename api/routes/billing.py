@@ -13,6 +13,7 @@ Environment variables required:
   FRONTEND_URL           — e.g. https://spendtrail.app  (no trailing slash)
 """
 
+import json
 import os
 
 import stripe
@@ -86,7 +87,8 @@ def create_checkout(
     elif email:
         params["customer_email"] = email
 
-    session = cli.checkout.sessions.create(**params)
+    # StripeClient services take a single `params` dict, not kwargs.
+    session = cli.v1.checkout.sessions.create(params=params)
     return CheckoutResponse(url=session.url)
 
 
@@ -114,9 +116,8 @@ def create_portal(user_id: str = Depends(current_user_id)) -> PortalResponse:
             detail="No Stripe customer record found. Please subscribe first.",
         )
 
-    session = cli.billing_portal.sessions.create(
-        customer=customer_id,
-        return_url=f"{_FRONTEND_URL}/dashboard",
+    session = cli.v1.billing_portal.sessions.create(
+        params={"customer": customer_id, "return_url": f"{_FRONTEND_URL}/dashboard"},
     )
     return PortalResponse(url=session.url)
 
@@ -147,11 +148,12 @@ async def stripe_webhook(request: Request) -> dict:
 
     try:
         if webhook_secret:
-            event = StripeWebhook.construct_event(payload, sig, webhook_secret)
-        else:
-            # Dev / test mode — no signature verification.
-            import json
-            event = json.loads(payload)
+            # Verify the signature (raises on mismatch). The handlers below use
+            # plain-dict access (.get), which StripeObject no longer supports,
+            # so the verified payload is parsed as JSON just like dev mode.
+            StripeWebhook.construct_event(payload, sig, webhook_secret)
+        # Dev / test mode (no secret) — no signature verification.
+        event = json.loads(payload)
     except stripe.error.SignatureVerificationError:
         raise HTTPException(status_code=400, detail="Invalid Stripe signature.")
     except Exception:
