@@ -11,7 +11,7 @@ pyyaml==6.0.1
 python-dotenv==1.0.1
 openpyxl==3.1.2
 tabulate==0.9.0
-sqlalchemy>=2.0
+sqlalchemy>=2.0,<2.1  # 2.1 defaults postgresql:// to psycopg v3; we ship psycopg2
 psycopg2-binary>=2.9
 bcrypt>=4.1
 cryptography>=42.0
