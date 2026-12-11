@@ -20,6 +20,13 @@
       "port": 5174
     },
     {
+      "name": "spendtrail-demo",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": ["-c", "cd web && VITE_BASE=/spendtrail/ npx vite preview --outDir dist-demo --port 5175 --strictPort"],
+      "port": 5175,
+      "url": "http://localhost:5175"
+    },
+    {
       "name": "spendtrail-api",
       "runtimeExecutable": ".venv/bin/python",
       "runtimeArgs": ["-m", "uvicorn", "api.main:app", "--port", "8000"],

@@ -129,7 +129,7 @@ function DangerZone() {
       await deleteMyAccount(confirm.trim());
       // Data is gone — sign out and bounce to login.
       await signOut();
-      window.location.href = "/login";
+      window.location.href = `${import.meta.env.BASE_URL}`;
     } catch (err: any) {
       setError(err?.response?.data?.error?.message ?? "Deletion failed. Please try again.");
       setBusy(false);

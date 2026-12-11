@@ -16,9 +16,9 @@ name: connector-sync
 #                         `openssl rand -hex 32`.
 
 on:
-  schedule:
-    # Every 6 hours, on the hour (UTC). Tune as connector volume grows.
-    - cron: "0 */6 * * *"
+  # Schedule paused 2026-12: the hosted backend is offline and the project is
+  # now a portfolio piece with a static demo (see demo-pages.yml). Restore the
+  # schedule from git history when redeploying.
   workflow_dispatch: {}      # allow manual "Run workflow" for ad-hoc syncs
 
 # Never run two sweeps at once; cancel a stale one if a new tick fires.

@@ -15,9 +15,9 @@ name: weekly-digest
 #   CONNECTOR_SYNC_TOKEN   Same shared secret used by connector-sync and retention.
 
 on:
-  schedule:
-    # 08:00 UTC every Monday — start of the work week.
-    - cron: "0 8 * * 1"
+  # Schedule paused 2026-12: the hosted backend is offline and the project is
+  # now a portfolio piece with a static demo (see demo-pages.yml). Restore the
+  # schedule from git history when redeploying.
   workflow_dispatch: {}      # allow manual "Run workflow" for ad-hoc sends
 
 concurrency:

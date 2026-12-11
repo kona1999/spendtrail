@@ -1,11 +1,20 @@
 import axios from "axios";
 import { supabase } from "./supabase";
+import { DEMO } from "../demo/mode";
 
 export const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL ?? "/api",
 });
 
+if (DEMO) {
+  // Static demo: answer every request from the bundled sample dataset.
+  // Lazy-loaded so the fixtures never ship in a normal build.
+  const load = import("../demo/adapter");
+  api.defaults.adapter = async (config) => (await load).demoAdapter(config);
+}
+
 api.interceptors.request.use(async (config) => {
+  if (DEMO) return config;
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
   if (token) {

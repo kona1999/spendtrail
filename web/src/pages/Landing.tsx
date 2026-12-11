@@ -9,6 +9,8 @@ import { useAuth } from "../contexts/AuthContext";
 import Brand from "../components/Brand";
 import Plot from "../components/Plot";
 import AuthModal from "../components/AuthModal";
+import DemoBanner from "../demo/DemoBanner";
+import { DEMO } from "../demo/mode";
 import { createCheckoutSession, fetchPlans, PlanCatalogEntry, PriceType } from "../lib/api";
 
 // ── Demo chart ────────────────────────────────────────────────────────────────
@@ -226,7 +228,7 @@ function PricingCard({
 // ── Page ──────────────────────────────────────────────────────────────────────
 
 export default function Landing() {
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, signInDemo } = useAuth();
   const [billing, setBilling] = useState<PriceType>("monthly");
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
@@ -237,6 +239,8 @@ export default function Landing() {
   });
 
   function openAuth(mode: "signin" | "signup" = "signin") {
+    // Static demo: every sign-in / sign-up / upgrade button enters the sample workspace.
+    if (DEMO) return signInDemo();
     setAuthMode(mode);
     setAuthOpen(true);
   }
@@ -245,6 +249,7 @@ export default function Landing() {
   if (!authLoading && user) return <Navigate to="/dashboard" replace />;
 
   async function handleUpgrade() {
+    if (DEMO) return signInDemo();
     setCheckoutLoading(true);
     try {
       const url = await createCheckoutSession(billing);
@@ -256,6 +261,7 @@ export default function Landing() {
 
   return (
     <div className="min-h-screen bg-bg text-text">
+      <DemoBanner />
 
       {/* ── Navbar ────────────────────────────────────────────────────── */}
       <header className="sticky top-0 z-40 border-b border-border bg-bg/80 backdrop-blur-sm">
@@ -267,9 +273,9 @@ export default function Landing() {
             <a href="#pricing" className="hover:text-text transition-colors">Pricing</a>
           </div>
           <div className="flex items-center gap-3">
-            <button onClick={() => openAuth("signin")} className="btn-ghost text-sm">Sign in</button>
+            {!DEMO && <button onClick={() => openAuth("signin")} className="btn-ghost text-sm">Sign in</button>}
             <button onClick={() => openAuth("signup")} className="btn-primary text-sm">
-              Get started free
+              {DEMO ? "Open live demo" : "Get started free"}
             </button>
           </div>
         </nav>
@@ -304,7 +310,7 @@ export default function Landing() {
           </div>
           <div className="flex flex-wrap gap-3">
             <button onClick={() => openAuth("signup")} className="btn-primary inline-flex items-center gap-2 text-base px-6 py-3">
-              Start for free
+              {DEMO ? "Explore the demo" : "Start for free"}
               <ArrowRight className="w-4 h-4" />
             </button>
             <a href="#how-it-works" className="btn-ghost inline-flex items-center gap-2 text-base px-6 py-3">

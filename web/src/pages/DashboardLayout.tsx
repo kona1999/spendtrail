@@ -8,6 +8,7 @@ import { useGold } from "../hooks/useGold";
 import { useMemo, useState } from "react";
 import { createContext, useContext } from "react";
 import { CalendarDays } from "lucide-react";
+import DemoBanner from "../demo/DemoBanner";
 
 // Month filter lifted to layout so every child page can read it
 type MonthCtx = { selectedMonths: string[]; availableMonths: string[] };
@@ -47,7 +48,7 @@ const PAGE_TITLES: Record<string, string> = {
 
 export default function DashboardLayout() {
   const isMobile = useIsMobile();
-  if (isMobile) return <MobileDashboard />;
+  if (isMobile) return <><DemoBanner /><MobileDashboard /></>;
 
   return <DesktopLayout />;
 }
@@ -75,6 +76,7 @@ function DesktopLayout() {
 
         {/* Main area — offset by sidebar width */}
         <div className="flex-1 flex flex-col min-w-0 ml-[248px]">
+          <DemoBanner />
           {/* Top bar */}
           <header className="shrink-0 flex items-center justify-between px-6 py-3 border-b border-border bg-panel/85 backdrop-blur sticky top-0 z-20">
             <div className="flex min-w-0 items-center gap-4">

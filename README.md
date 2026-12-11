@@ -1,7 +1,17 @@
 # SpendTrail
 
 [![CI](https://github.com/kona1999/spendtrail/actions/workflows/test.yml/badge.svg)](https://github.com/kona1999/spendtrail/actions/workflows/test.yml)
-[![Deploy](https://github.com/kona1999/spendtrail/actions/workflows/deploy.yml/badge.svg)](https://github.com/kona1999/spendtrail/actions/workflows/deploy.yml)
+[![Demo](https://github.com/kona1999/spendtrail/actions/workflows/demo-pages.yml/badge.svg)](https://github.com/kona1999/spendtrail/actions/workflows/demo-pages.yml)
+
+**🔗 Live demo — [kona1999.github.io/spendtrail](https://kona1999.github.io/spendtrail/)**
+
+Click **Explore the demo** to open the full React dashboard with a year of made-up sample
+transactions. No sign-up is needed. The demo is a static build: the API is answered
+in the browser from a synthetic dataset that was run through the real pipeline code
+(categorizer, recurring-charge detection, health score, forecast). See
+[`scripts/demo/`](scripts/demo/generate_fixtures.py) and [`web/src/demo/`](web/src/demo/).
+Edits work but reset when you refresh. PDF upload, bank linking, and Ask AI need the
+full backend, which is documented below and runs locally with Docker Compose.
 
 A personal finance platform that turns raw bank statement PDFs (and live bank/crypto
 connections) into a full analytics dashboard — budgets, 50/30/20 breakdowns, recurring
@@ -130,6 +140,7 @@ cd web
 npm install
 cp .env.example .env   # set VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY
 npm run dev             # http://localhost:5173, proxies /api to :8000
+npm run dev:demo        # or: backend-free demo mode on :5174, sample data only
 ```
 
 ### Legacy Streamlit dashboard
@@ -170,7 +181,10 @@ CI runs the backend suite and type-checks on every push — see the badge above.
 
 ## Project status
 
-Actively developed. The full sprint board and task history live in
+Feature-complete through Sprint 8. It ran in production on Azure App Service +
+Azure Database for PostgreSQL until December 2026. It is now kept as a portfolio project,
+with the static demo above in place of the hosted app. The deploy and scheduled-job workflows
+are still in `.github/workflows/` (scheduled jobs are paused). The full sprint board and task history live in
 [TASKS.md](TASKS.md); AI-assistant project context is in [CLAUDE.md](CLAUDE.md).
 
 ## License

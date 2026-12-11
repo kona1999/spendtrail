@@ -13,7 +13,8 @@ const qc = new QueryClient({
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <BrowserRouter>
+    {/* basename follows Vite's `base` (e.g. /spendtrail/ on GitHub Pages) */}
+    <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, "")}>
       <QueryClientProvider client={qc}>
         <AuthProvider>
           <App />

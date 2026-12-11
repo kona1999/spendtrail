@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState, ReactNode } from "react
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "../lib/supabase";
 import { recordLoginEvent } from "../lib/api";
+import { DEMO, DEMO_USER_EMAIL } from "../demo/mode";
 
 // Audit a LOGIN at most once per browser tab session (P011). SIGNED_IN fires on
 // fresh sign-in AND on session restore / token refresh — the guard keeps the
@@ -21,6 +22,8 @@ type AuthState = {
   session: Session | null;
   loading: boolean;
   signOut: () => Promise<void>;
+  /** Demo build only: enter the dashboard as the sample user. */
+  signInDemo: () => void;
 };
 
 const AuthCtx = createContext<AuthState>({
@@ -28,9 +31,51 @@ const AuthCtx = createContext<AuthState>({
   session: null,
   loading: true,
   signOut: async () => {},
+  signInDemo: () => {},
 });
 
+// ── Static demo: a fake session for a sample user, no auth backend ──────────
+const DEMO_KEY = "spendtrail.demoSession";
+const demoSession = {
+  access_token: "demo",
+  token_type: "bearer",
+  user: {
+    id: "00000000-0000-4000-8000-00000000demo",
+    email: DEMO_USER_EMAIL,
+    user_metadata: { full_name: "Alex Rivera" },
+    app_metadata: {},
+    aud: "authenticated",
+    created_at: "2025-01-01T00:00:00Z",
+  },
+} as unknown as Session;
+
+function readDemoFlag(): boolean {
+  try { return sessionStorage.getItem(DEMO_KEY) === "1"; } catch { return false; }
+}
+
+function DemoAuthProvider({ children }: { children: ReactNode }) {
+  const [session, setSession] = useState<Session | null>(readDemoFlag() ? demoSession : null);
+  const signInDemo = () => {
+    try { sessionStorage.setItem(DEMO_KEY, "1"); } catch { /* private mode */ }
+    setSession(demoSession);
+  };
+  const signOut = async () => {
+    try { sessionStorage.removeItem(DEMO_KEY); } catch { /* private mode */ }
+    setSession(null);
+  };
+  return (
+    <AuthCtx.Provider value={{ user: session?.user ?? null, session, loading: false, signOut, signInDemo }}>
+      {children}
+    </AuthCtx.Provider>
+  );
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
+  if (DEMO) return <DemoAuthProvider>{children}</DemoAuthProvider>;
+  return <SupabaseAuthProvider>{children}</SupabaseAuthProvider>;
+}
+
+function SupabaseAuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -54,7 +99,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthCtx.Provider value={{ user: session?.user ?? null, session, loading, signOut }}>
+    <AuthCtx.Provider value={{ user: session?.user ?? null, session, loading, signOut, signInDemo: () => {} }}>
       {children}
     </AuthCtx.Provider>
   );

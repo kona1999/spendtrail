@@ -94,7 +94,7 @@ export default function TaxTab() {
             </a>
           ) : (
             <a
-              href="/pricing"
+              href={`${import.meta.env.BASE_URL}pricing`}
               className="btn-ghost inline-flex items-center gap-2 text-sm opacity-60"
               title="Upgrade to Pro to export"
             >
@@ -191,7 +191,7 @@ export default function TaxTab() {
           <Tag className="w-8 h-8 mx-auto mb-3 opacity-40" />
           <p className="font-medium mb-1">No deductible transactions tagged yet</p>
           <p className="text-sm">
-            Go to the <a href="/dashboard/transactions" className="text-accent hover:underline">Transactions</a> tab,
+            Go to the <a href={`${import.meta.env.BASE_URL}dashboard/transactions`} className="text-accent hover:underline">Transactions</a> tab,
             open any transaction, and mark it as tax-deductible.
           </p>
         </div>

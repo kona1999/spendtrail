@@ -18,11 +18,9 @@ name: supabase-keepalive
 #   VITE_SUPABASE_ANON_KEY  the public anon/publishable key
 
 on:
-  schedule:
-    # 06:17 UTC daily. Daily (well under the ~7-day pause window) so a single
-    # skipped run — e.g. a GitHub Actions outage — can never let it lapse.
-    # Off-round minute per GitHub's guidance to avoid top-of-hour congestion.
-    - cron: "17 6 * * *"
+  # Schedule paused 2026-12: the hosted backend is offline and the project is
+  # now a portfolio piece with a static demo (see demo-pages.yml). Restore the
+  # schedule from git history when redeploying.
   workflow_dispatch: {}      # allow a manual "Run workflow" ping
 
 concurrency:

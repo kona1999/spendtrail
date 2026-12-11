@@ -16,9 +16,9 @@ name: data-retention
 #                         App Service Application Setting.
 
 on:
-  schedule:
-    # 03:30 UTC on the 1st of every month (off-peak, monthly cadence).
-    - cron: "30 3 1 * *"
+  # Schedule paused 2026-12: the hosted backend is offline and the project is
+  # now a portfolio piece with a static demo (see demo-pages.yml). Restore the
+  # schedule from git history when redeploying.
   workflow_dispatch: {}      # allow manual "Run workflow" for ad-hoc purges
 
 # Never run two purges at once.

@@ -3,6 +3,9 @@ import react from "@vitejs/plugin-react";
 
 export default defineConfig({
   plugins: [react()],
+  // Sub-path deploys (GitHub Pages demo at /spendtrail/) set VITE_BASE; the
+  // Docker/App Service build serves from the root.
+  base: process.env.VITE_BASE ?? "/",
   server: {
     port: 5173,
     // Dev proxy: Vite forwards /api/* → FastAPI on :8000 and strips the /api

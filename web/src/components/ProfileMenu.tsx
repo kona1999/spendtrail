@@ -85,7 +85,7 @@ export default function ProfileMenu() {
               </span>
               {!isPro && (
                 <a
-                  href="/pricing"
+                  href={`${import.meta.env.BASE_URL}pricing`}
                   className="text-xs text-accent font-medium hover:underline"
                   onClick={() => setOpen(false)}
                 >
@@ -121,7 +121,7 @@ export default function ProfileMenu() {
                     window.location.href = url;
                   } catch {
                     // portal unavailable — send to pricing page as fallback
-                    window.location.href = "/pricing";
+                    window.location.href = `${import.meta.env.BASE_URL}pricing`;
                   }
                 }}
                 className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm text-text hover:bg-border/50 transition-colors"
@@ -131,7 +131,7 @@ export default function ProfileMenu() {
               </button>
             ) : (
               <a
-                href="/pricing"
+                href={`${import.meta.env.BASE_URL}pricing`}
                 onClick={() => setOpen(false)}
                 className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm text-accent hover:bg-accent/10 transition-colors"
               >
